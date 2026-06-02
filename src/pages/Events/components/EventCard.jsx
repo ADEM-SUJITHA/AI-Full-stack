@@ -75,4 +75,14 @@ const EventCard = ({ event, onRegisterClick }) => {
           <button 
             className='btn-register' 
             onClick={handleRegister}
-            disabled
+            disabled={seatsLeft === 0 || event.status === 'past'}
+          >
+            {seatsLeft === 0 ? 'Sold Out' : event.status === 'past' ? 'Event Ended' : 'Register'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default EventCard;

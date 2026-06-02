@@ -346,4 +346,192 @@ export const eventsData = [
     date: 'Jun 2, 2026',
     time: '6:00 PM',
     duration: '2 hours',
-    image: 'https://via.
+    image: 'https://via.placeholder.com/400x250/f39c12/ffffff?text=JavaScript+Live',
+    instructor: 'Ryan Reynolds',
+    seats: 200,
+    registered: 180,
+    status: 'live',
+    objectives: [
+      'Advanced JavaScript patterns',
+      'Async/await deep dive',
+      'Module systems',
+      'Performance optimization'
+    ],
+    roles: [
+      'Frontend Developer',
+      'Full Stack Developer',
+      'JavaScript Specialist',
+      'Web Engineer'
+    ]
+  },
+  {
+    id: 14,
+    title: 'React 18 Advanced Features',
+    category: 'Workshop',
+    type: 'Web Development',
+    description: 'Explore React 18 concurrent rendering, suspense, and new hooks.',
+    location: 'Online',
+    date: 'Jun 2, 2026',
+    time: '4:00 PM',
+    duration: '3 hours',
+    image: 'https://via.placeholder.com/400x250/61dafb/000000?text=React+18',
+    instructor: 'Dan Abramov',
+    seats: 150,
+    registered: 145,
+    status: 'live',
+    objectives: [
+      'Concurrent rendering concepts',
+      'Suspense and Code splitting',
+      'useTransition and useDeferredValue',
+      'Performance monitoring'
+    ],
+    roles: [
+      'React Developer',
+      'Frontend Engineer',
+      'Full Stack Developer',
+      'Performance Engineer'
+    ]
+  },
+  {
+    id: 15,
+    title: 'AI Fundamentals for Beginners',
+    category: 'Bootcamp',
+    type: 'AI & Machine Learning',
+    description: 'Introduction to artificial intelligence, neural networks, and practical applications.',
+    location: 'Bangalore',
+    date: 'Jun 1, 2026',
+    time: '9:00 AM',
+    duration: '6 hours',
+    image: 'https://via.placeholder.com/400x250/9b59b6/ffffff?text=AI+Fundamentals',
+    instructor: 'Geoffrey Hinton',
+    seats: 60,
+    registered: 58,
+    status: 'live',
+    objectives: [
+      'AI and Machine Learning basics',
+      'Neural network fundamentals',
+      'Training and optimization',
+      'Real-world applications'
+    ],
+    roles: [
+      'AI Engineer',
+      'Data Scientist',
+      'ML Researcher',
+      'AI Consultant'
+    ]
+  },
+  {
+    id: 16,
+    title: 'Database Design Masterclass',
+    category: 'Workshop',
+    type: 'Web Development',
+    description: 'Learn relational and NoSQL database design, indexing, and optimization strategies.',
+    location: 'Hyderabad',
+    date: 'Jun 8, 2026',
+    time: '10:00 AM',
+    duration: '5 hours',
+    image: 'https://via.placeholder.com/400x250/3498db/ffffff?text=Database+Design',
+    instructor: 'Dr. C.J. Date',
+    seats: 50,
+    registered: 42,
+    status: 'upcoming',
+    objectives: [
+      'Relational database design',
+      'Normalization principles',
+      'NoSQL databases (MongoDB, DynamoDB)',
+      'Query optimization and indexing'
+    ],
+    roles: [
+      'Database Administrator',
+      'Backend Engineer',
+      'Data Architect',
+      'SQL Specialist'
+    ]
+  },
+  {
+    id: 17,
+    title: 'System Design for Scalability',
+    category: 'Conference',
+    type: 'Cloud Computing',
+    description: 'Design large-scale distributed systems, microservices, and handle millions of users.',
+    location: 'Delhi',
+    date: 'Jun 10, 2026',
+    time: '9:30 AM',
+    duration: '6 hours',
+    image: 'https://via.placeholder.com/400x250/e74c3c/ffffff?text=System+Design',
+    instructor: 'Alex Xu',
+    seats: 100,
+    registered: 88,
+    status: 'upcoming',
+    objectives: [
+      'Distributed systems concepts',
+      'Microservices architecture',
+      'Load balancing and caching',
+      'Handling millions of users'
+    ],
+    roles: [
+      'System Architect',
+      'Backend Engineer',
+      'Solutions Architect',
+      'DevOps Engineer'
+    ]
+  },
+  {
+    id: 18,
+    title: 'Machine Learning Operations (MLOps)',
+    category: 'Webinar',
+    type: 'Data Science',
+    description: 'Production ML pipelines, model deployment, monitoring, and continuous learning.',
+    location: 'Online',
+    date: 'Jun 5, 2026',
+    time: '7:00 PM',
+    duration: '2 hours',
+    image: 'https://via.placeholder.com/400x250/1abc9c/000000?text=MLOps',
+    instructor: 'Chip Huyen',
+    seats: 120,
+    registered: 100,
+    status: 'upcoming',
+    objectives: [
+      'ML pipeline automation',
+      'Model versioning and tracking',
+      'Continuous integration for ML',
+      'Monitoring and debugging in production'
+    ],
+    roles: [
+      'ML Engineer',
+      'Data Scientist',
+      'MLOps Engineer',
+      'DevOps Engineer'
+    ]
+  }
+];
+
+export const eventCategories = [
+  { id: 1, name: 'Hackathon', count: 2 },
+  { id: 2, name: 'Workshop', count: 3 },
+  { id: 3, name: 'Webinar', count: 3 },
+  { id: 4, name: 'Bootcamp', count: 2 },
+  { id: 5, name: 'Conference', count: 2 },
+  { id: 6, name: 'Summit', count: 1 }
+];
+
+export const eventLocations = [
+  'All Locations',
+  'Online',
+  'Hyderabad',
+  'Bangalore',
+  'Mumbai',
+  'Delhi',
+  'Pune'
+];
+
+export const eventTypes = [
+  'All Types',
+  'Web Development',
+  'Data Science',
+  'AI & Machine Learning',
+  'Cloud Computing',
+  'Cyber Security',
+  'UI/UX Design',
+  'Career Development'
+];

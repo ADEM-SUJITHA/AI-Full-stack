@@ -121,4 +121,74 @@ const EventRegistrationModal = ({ isOpen, onClose, onConfirm, event }) => {
               onChange={handleChange}
               required
             />
-            {errors.name && <span
+            {errors.name && <span className='error-message'>{errors.name}</span>}
+          </div>
+          <div className='form-group'>
+            <label htmlFor='email'>Email Address *</label>
+            <input
+              type='email'
+              id='email'
+              name='email'
+              placeholder='your.email@example.com'
+              value={formData.email}
+              onChange={handleChange}
+              required
+            />
+            {errors.email && <span className='error-message'>{errors.email}</span>}
+          </div>
+          <div className='form-group'>
+            <label htmlFor='phone'>Phone Number *</label>
+            <input
+              type='tel'
+              id='phone'
+              name='phone'
+              placeholder='10-digit phone number'
+              value={formData.phone}
+              onChange={handleChange}
+              required
+            />
+            {errors.phone && <span className='error-message'>{errors.phone}</span>}
+          </div>
+          <div className='form-group'>
+            <label htmlFor='education'>Education Level *</label>
+            <select
+              id='education'
+              name='education'
+              value={formData.education}
+              onChange={handleChange}
+              required
+            >
+              {educationOptions.map((option, index) => (
+                <option key={index} value={option}>
+                  {option}
+                </option>
+              ))}
+            </select>
+            {errors.education && <span className='error-message'>{errors.education}</span>}
+          </div>
+          <div className='form-group'>
+            <label htmlFor='eventName'>Event Name *</label>
+            <input
+              type='text'
+              id='eventName'
+              name='eventName'
+              value={formData.eventName}
+              disabled
+              className='input-disabled'
+            />
+            {errors.eventName && <span className='error-message'>{errors.eventName}</span>}
+          </div>
+          <button 
+            type='submit' 
+            className='btn-submit'
+            disabled={isSubmitting}
+          >
+            {isSubmitting ? 'Registering...' : 'Register Now'}
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+export default EventRegistrationModal;
