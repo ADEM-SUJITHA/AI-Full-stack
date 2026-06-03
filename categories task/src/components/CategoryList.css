@@ -1,0 +1,169 @@
+.categories-section {
+  padding: 40px 0 20px 0;
+}
+
+.section-header {
+  margin-bottom: 30px;
+  text-align: left;
+}
+
+.section-title {
+  font-size: 2rem;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.section-subtitle {
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+}
+
+.categories-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 20px;
+}
+
+.category-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px;
+  border-radius: var(--border-radius-md);
+  border: 1px solid var(--border-color);
+  cursor: pointer;
+  user-select: none;
+  transition: var(--transition-bounce);
+}
+
+.cat-icon-container {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--border-radius-sm);
+  background: var(--bg-tertiary);
+  color: var(--text-secondary);
+  transition: var(--transition-smooth);
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.2);
+}
+
+.category-card:hover {
+  transform: translateY(-5px);
+  border-color: rgba(139, 92, 246, 0.4);
+  box-shadow: var(--card-shadow), 0 0 15px rgba(139, 92, 246, 0.05);
+}
+
+.category-card:hover .cat-icon-container {
+  color: var(--text-primary);
+  transform: rotate(5deg) scale(1.05);
+}
+
+.cat-name {
+  font-family: var(--font-heading);
+  font-size: 1rem;
+  font-weight: 600;
+  margin-bottom: 2px;
+  color: var(--text-primary);
+}
+
+.cat-count {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* Category Specific Color-Coding on Active/Hover states */
+
+/* All Courses */
+.category-card.active {
+  background: var(--bg-accent-translucent);
+  border-color: var(--accent-purple);
+  box-shadow: 0 0 15px var(--accent-purple-glow);
+}
+
+.category-card.active .cat-icon-container {
+  background: var(--accent-purple);
+  color: #fff;
+}
+
+/* Development */
+.category-card:hover.development,
+.category-card.active.development {
+  border-color: #10b981;
+}
+.category-card:hover.development .cat-icon-container,
+.category-card.active.development .cat-icon-container {
+  background: rgba(16, 185, 129, 0.15);
+  color: #10b981;
+}
+
+/* Business */
+.category-card:hover.business,
+.category-card.active.business {
+  border-color: #f59e0b;
+}
+.category-card:hover.business .cat-icon-container,
+.category-card.active.business .cat-icon-container {
+  background: rgba(245, 158, 11, 0.15);
+  color: #f59e0b;
+}
+
+/* Design */
+.category-card:hover.design,
+.category-card.active.design {
+  border-color: #ec4899;
+}
+.category-card:hover.design .cat-icon-container,
+.category-card.active.design .cat-icon-container {
+  background: rgba(236, 72, 153, 0.15);
+  color: #ec4899;
+}
+
+/* IT & Software */
+.category-card:hover.it-software,
+.category-card.active.it-software {
+  border-color: #3b82f6;
+}
+.category-card:hover.it-software .cat-icon-container,
+.category-card.active.it-software .cat-icon-container {
+  background: rgba(59, 130, 246, 0.15);
+  color: #3b82f6;
+}
+
+/* Marketing */
+.category-card:hover.marketing,
+.category-card.active.marketing {
+  border-color: #06b6d4;
+}
+.category-card:hover.marketing .cat-icon-container,
+.category-card.active.marketing .cat-icon-container {
+  background: rgba(6, 182, 212, 0.15);
+  color: #06b6d4;
+}
+
+/* Music */
+.category-card:hover.music,
+.category-card.active.music {
+  border-color: #a855f7;
+}
+.category-card:hover.music .cat-icon-container,
+.category-card.active.music .cat-icon-container {
+  background: rgba(168, 85, 247, 0.15);
+  color: #a855f7;
+}
+
+@media (max-width: 768px) {
+  .categories-grid {
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 12px;
+  }
+  .category-card {
+    padding: 14px;
+    gap: 12px;
+  }
+  .cat-icon-container {
+    width: 40px;
+    height: 40px;
+  }
+}
