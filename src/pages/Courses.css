@@ -1,0 +1,34 @@
+/* Courses Page Styles */
+
+.courses-page {
+  background-color: var(--light-gray-bg);
+  min-height: calc(100vh - 70px - 250px); /* Fill screen height between Nav & Footer */
+}
+
+.courses-subtitle {
+  text-align: center;
+  color: var(--text-muted);
+  max-width: 600px;
+  margin: -20px auto 40px auto;
+  font-size: 1.05rem;
+}
+
+.courses-btn {
+  width: 100%;
+  margin-top: 12px;
+}
+
+.card-img {
+  width: 100%;
+  height: 220px;
+  object-fit: cover;
+  display: block;
+}
+
+/* Responsive grid layouts */
+@media (max-width: 768px) {
+  .courses-subtitle {
+    font-size: 0.95rem;
+    margin-bottom: 30px;
+  }
+}

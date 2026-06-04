@@ -1,0 +1,56 @@
+/* Categories Page Styles */
+
+.categories-page {
+  background-color: var(--light-gray-bg);
+  min-height: calc(100vh - 70px - 250px); /* Height between Navbar & Footer */
+}
+
+.categories-subtitle {
+  text-align: center;
+  color: var(--text-muted);
+  max-width: 600px;
+  margin: -20px auto 40px auto;
+  font-size: 1.05rem;
+}
+
+/* Category cards hover modification if needed */
+.category-card {
+  text-align: left;
+}
+
+.card-img {
+  width: 100%;
+  height: 220px;
+  object-fit: cover;
+  display: block;
+}
+
+.category-card .card-content {
+  padding: 20px;
+}
+
+.category-card .card-desc {
+  font-size: 0.9rem;
+  margin-bottom: 0; /* Since categories don't have a button, let the description be bottom-aligned */
+}
+
+@media (max-width: 768px) {
+  .categories-subtitle {
+    font-size: 0.95rem;
+    margin-bottom: 30px;
+  }
+}
+
+.category-link {
+  display: inline-block;
+  margin-top: 15px;
+  color: var(--primary-purple);
+  font-weight: 700;
+  font-size: 0.9rem;
+  transition: var(--transition-smooth);
+}
+
+.category-card:hover .category-link {
+  transform: translateX(5px);
+}
+
