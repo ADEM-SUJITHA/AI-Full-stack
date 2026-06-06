@@ -52,7 +52,8 @@ function AdminApp() {
 
   const saveLocalUser = (userObj) => {
     const current = JSON.parse(localStorage.getItem('provisionedUsers') || '{}');
-    current[userObj.email] = { ...userObj, isFirstLogin: true };
+    const normalizedEmail = userObj.email.trim().toLowerCase();
+    current[normalizedEmail] = { ...userObj, email: normalizedEmail, isFirstLogin: true };
     localStorage.setItem('provisionedUsers', JSON.stringify(current));
     // Update local state
     setUsers(Object.values(current).map((u, idx) => ({ id: 1000 + idx, name: u.name || u.email.split('@')[0], email: u.email, college: 'N/A', ...u })));

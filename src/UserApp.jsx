@@ -41,10 +41,11 @@ function LoginPage({ onLogin }) {
 
       // Local Fallback on API failure
       const provisioned = JSON.parse(localStorage.getItem('provisionedUsers') || '{}');
-      const localUser = provisioned[formData.email];
+      const emailKey = Object.keys(provisioned).find(k => k.toLowerCase() === formData.email.trim().toLowerCase());
+      const localUser = emailKey ? provisioned[emailKey] : null;
       if (localUser) {
         if (localUser.password === formData.password) {
-          onLogin(formData.email, localUser.isFirstLogin === true, '');
+          onLogin(emailKey, localUser.isFirstLogin === true, '');
           return;
         }
         setErrorMsg('Invalid credentials');
@@ -137,9 +138,10 @@ function UpdatePasswordPage({ email, onUpdate }) {
 
       if (data.success) {
         const provisionedLocal = JSON.parse(localStorage.getItem('provisionedUsers') || '{}');
-        if (provisionedLocal[email]) {
-          provisionedLocal[email].password = newPassword;
-          provisionedLocal[email].isFirstLogin = false;
+        const emailKey = Object.keys(provisionedLocal).find(k => k.toLowerCase() === email.trim().toLowerCase());
+        if (emailKey) {
+          provisionedLocal[emailKey].password = newPassword;
+          provisionedLocal[emailKey].isFirstLogin = false;
           localStorage.setItem('provisionedUsers', JSON.stringify(provisionedLocal));
         }
         onUpdate();
@@ -148,14 +150,15 @@ function UpdatePasswordPage({ email, onUpdate }) {
 
       // Local fallback if API fails
       const provisionedLocal = JSON.parse(localStorage.getItem('provisionedUsers') || '{}');
-      if (provisionedLocal[email]) {
-         if (provisionedLocal[email].password !== currentPassword) {
+      const emailKey = Object.keys(provisionedLocal).find(k => k.toLowerCase() === email.trim().toLowerCase());
+      if (emailKey) {
+         if (provisionedLocal[emailKey].password !== currentPassword) {
            setErrorMsg('Incorrect current password');
            setIsLoading(false);
            return;
          }
-         provisionedLocal[email].password = newPassword;
-         provisionedLocal[email].isFirstLogin = false;
+         provisionedLocal[emailKey].password = newPassword;
+         provisionedLocal[emailKey].isFirstLogin = false;
          localStorage.setItem('provisionedUsers', JSON.stringify(provisionedLocal));
          onUpdate();
          return;
@@ -164,14 +167,15 @@ function UpdatePasswordPage({ email, onUpdate }) {
       setErrorMsg(data.message || 'Failed to update password');
     } catch (err) {
       const provisioned = JSON.parse(localStorage.getItem('provisionedUsers') || '{}');
-      if (provisioned[email]) {
-         if (provisioned[email].password !== currentPassword) {
+      const emailKey = Object.keys(provisioned).find(k => k.toLowerCase() === email.trim().toLowerCase());
+      if (emailKey) {
+         if (provisioned[emailKey].password !== currentPassword) {
            setErrorMsg('Incorrect current password');
            setIsLoading(false);
            return;
          }
-         provisioned[email].password = newPassword;
-         provisioned[email].isFirstLogin = false;
+         provisioned[emailKey].password = newPassword;
+         provisioned[emailKey].isFirstLogin = false;
          localStorage.setItem('provisionedUsers', JSON.stringify(provisioned));
          onUpdate();
          return;
