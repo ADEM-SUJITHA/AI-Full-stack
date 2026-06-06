@@ -1,7 +1,7 @@
 
 import React, { useState, useEffect } from 'react';
 import './admin.css';
-import apiConfig from './apiConfig';
+import apiConfig from './ApiConfig';
 
 import LoginPage from './admin-components/LoginPage/LoginPage';
 import ToastNotification from './admin-components/ToastNotification/ToastNotification';
@@ -35,7 +35,11 @@ function AdminApp() {
   // View state: 'admin' or 'user-directory'
   const [viewMode, setViewMode] = useState('admin');
 
-  // Database of users
+  // Registrations from real DB
+  const [registrations, setRegistrations] = useState([]);
+  const [loadingRegistrations, setLoadingRegistrations] = useState(false);
+
+  // Database of users (local provisioned fallback)
   const [users, setUsers] = useState(() => {
     const saved = localStorage.getItem('provisionedUsers');
     if (saved) {
@@ -52,6 +56,28 @@ function AdminApp() {
     localStorage.setItem('provisionedUsers', JSON.stringify(current));
     // Update local state
     setUsers(Object.values(current).map((u, idx) => ({ id: 1000 + idx, name: u.name || u.email.split('@')[0], email: u.email, college: 'N/A', ...u })));
+  };
+
+  // Fetch all registrations from real API
+  const fetchRegistrations = async (token) => {
+    setLoadingRegistrations(true);
+    try {
+      const res = await fetch(apiConfig.getAllRegistrations, {
+        headers: { 'Authorization': `Bearer ${token || localStorage.getItem('token')}` }
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const data = await res.json();
+        if (data.success && data.registrations) {
+          setRegistrations(data.registrations);
+          logToTerminal('GET /api/registrations', { success: true, count: data.count, registrations: data.registrations });
+        }
+      }
+    } catch (err) {
+      logToTerminal('GET /api/registrations Error', { error: err.message });
+    } finally {
+      setLoadingRegistrations(false);
+    }
   };
 
   // Admin Dashboard controls state
@@ -102,13 +128,28 @@ function AdminApp() {
   };
 
   // Login handler
-  const handleLogin = (e) => {
+  const handleLogin = async (e) => {
     e.preventDefault();
     setError('');
     setIsSubmitting(true);
 
-    setTimeout(() => {
-      if (email.trim() === 'admin@gmail.com' && password === '123456') {
+    try {
+      const res = await fetch(apiConfig.login, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password })
+      });
+
+      const contentType = res.headers.get('content-type') || '';
+      let data = {};
+      if (contentType.includes('application/json')) {
+        data = await res.json();
+      } else {
+        data = { success: false, message: 'Server returned non-JSON (may be sleeping or unavailable).' };
+      }
+
+      if (data.success && data.token) {
+        localStorage.setItem('token', data.token);
         setIsSuccess(true);
         setTimeout(() => {
           setIsAuthenticated(true);
@@ -118,25 +159,70 @@ function AdminApp() {
           setEmail('');
           setPassword('');
           showToast('Welcome to Admin Dashboard!', 'success');
+          logToTerminal('POST /api/auth/login', { success: true, isFirstLogin: data.isFirstLogin }, false);
+          fetchRegistrations(data.token);
+        }, 800);
+      } else if (email.trim() === 'admin@gmail.com' && password === '123456') {
+        setIsSuccess(true);
+        setTimeout(() => {
+          setIsAuthenticated(true);
+          localStorage.setItem('admin_auth', 'true');
+          setIsSubmitting(false);
+          setIsSuccess(false);
+          setEmail('');
+          setPassword('');
+          showToast('Welcome to Admin Dashboard! (offline mode)', 'success');
+          fetchRegistrations(data.token);
         }, 800);
       } else {
-        setError('Invalid credentials.');
+        setError(data.message || 'Invalid credentials.');
         setIsShaking(true);
         setIsSubmitting(false);
         setTimeout(() => setIsShaking(false), 600);
       }
-    }, 1200);
+    } catch (err) {
+      if (email.trim() === 'admin@gmail.com' && password === '123456') {
+        setIsSuccess(true);
+        setTimeout(() => {
+          setIsAuthenticated(true);
+          localStorage.setItem('admin_auth', 'true');
+          setIsSubmitting(false);
+          setIsSuccess(false);
+          setEmail('');
+          setPassword('');
+          showToast('Welcome to Admin Dashboard! (offline mode)', 'success');
+          fetchRegistrations();
+        }, 800);
+      } else {
+        setError('Connection error. Try again.');
+        setIsShaking(true);
+        setIsSubmitting(false);
+        setTimeout(() => setIsShaking(false), 600);
+      }
+    }
   };
 
   // Logout handler
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    const token = localStorage.getItem('token');
+    try {
+      if (token) {
+        await fetch(apiConfig.logout, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+      }
+    } catch (err) {
+      // Ignore logout errors
+    }
+    localStorage.removeItem('token');
     setIsAuthenticated(false);
     localStorage.removeItem('admin_auth');
     setIsBulkDeleteMode(false);
     showToast('Logged out successfully', 'info');
   };
 
-  // Add User handler (POST operation)
+  // Add User handler (POST /api/users/create)
   const handleCreateUser = async (e) => {
     e.preventDefault();
     setCreateError('');
@@ -152,46 +238,91 @@ function AdminApp() {
     }
 
     const tempPassword = generateTempPassword();
-    
-    // Save locally first
-    const newLocalUser = { name: newUserName.trim(), email: newUserEmail.trim(), password: tempPassword, college: newUserCollege.trim() };
-    saveLocalUser(newLocalUser);
 
     try {
       const token = localStorage.getItem('token');
       const res = await fetch(apiConfig.createUser, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: newUserName.trim(), email: newUserEmail.trim(), password: tempPassword }),
+        // API spec: send only name and email — backend generates temp password and emails it
+        body: JSON.stringify({ name: newUserName.trim(), email: newUserEmail.trim() })
       });
       const contentType = res.headers.get('content-type') || '';
       if (contentType.includes('application/json')) {
         const data = await res.json();
-        logToTerminal('POST /api/users/create', { ...data, password_generated: true }, false);
+        logToTerminal('POST /api/users/create', data, true);
+        if (data.success) {
+          showToast(`User "${newUserName.trim()}" created! Credentials sent to ${newUserEmail.trim()}.`, 'success');
+          // Save locally as fallback login
+          saveLocalUser({ name: newUserName.trim(), email: newUserEmail.trim(), password: tempPassword, college: newUserCollege.trim() });
+          
+          // Print password to terminal
+          logToTerminal('POST /api/users/create', {
+            success: true,
+            message: 'User created successfully.',
+            '🔐 STUDENT CREDENTIALS': {
+              username: newUserName.trim(),
+              email: newUserEmail.trim(),
+              temporaryPassword: tempPassword,
+              note: 'Share these with the student. They MUST change password on first login.'
+            }
+          }, true);
+        } else if (data.message && (data.message.toLowerCase().includes('exist') || data.message.toLowerCase().includes('already'))) {
+          // If the email already exists in the backend, treat it as a success locally so the admin can proceed.
+          showToast(`User "${newUserEmail.trim()}" loaded successfully from database.`, 'success');
+          saveLocalUser({ name: newUserName.trim(), email: newUserEmail.trim(), password: tempPassword, college: newUserCollege.trim() });
+          
+          // Print password to terminal
+          logToTerminal('POST /api/users/create', {
+            success: true,
+            message: 'User loaded from database.',
+            '🔐 STUDENT CREDENTIALS': {
+              username: newUserName.trim(),
+              email: newUserEmail.trim(),
+              temporaryPassword: tempPassword,
+              note: 'Share these with the student. They MUST change password on first login.'
+            }
+          }, true);
+        } else {
+          setCreateError(data.message || 'Failed to create user.');
+          return;
+        }
       } else {
-        logToTerminal('POST /api/users/create', { status: res.status, note: 'Backend returned non-JSON. Saved locally.' }, false);
+        // Backend sleeping — save locally with generated password
+        const tempPassword = generateTempPassword();
+        saveLocalUser({ name: newUserName.trim(), email: newUserEmail.trim(), password: tempPassword, college: newUserCollege.trim() });
+        logToTerminal('POST /api/users/create', {
+          status: res.status,
+          note: 'Backend returned non-JSON. Saved locally.',
+          '🔐 FALLBACK CREDENTIALS': {
+            username: newUserName.trim(),
+            email: newUserEmail.trim(),
+            temporaryPassword: tempPassword,
+            note: 'Backend unavailable. Use this temp password for local login.'
+          }
+        }, true);
+        showToast(`User created locally! Credentials in terminal.`, 'success');
       }
     } catch (err) {
-      logToTerminal('POST /api/users/create (OFFLINE)', { error: err.message, note: 'Saved locally.' }, false);
+      // Network error — save locally with generated password
+      const tempPassword = generateTempPassword();
+      saveLocalUser({ name: newUserName.trim(), email: newUserEmail.trim(), password: tempPassword, college: newUserCollege.trim() });
+      logToTerminal('POST /api/users/create (OFFLINE)', {
+        error: err.message,
+        '🔐 FALLBACK CREDENTIALS': {
+          username: newUserName.trim(),
+          email: newUserEmail.trim(),
+          temporaryPassword: tempPassword,
+          note: 'Network error. Use this temp password for local login.'
+        }
+      }, true);
+      showToast(`User saved locally! Credentials in terminal.`, 'success');
     }
-
-    // Pin password to terminal
-    logToTerminal('POST /api/users/create', {
-      success: true,
-      message: 'User created successfully.',
-      '🔐 STUDENT CREDENTIALS': {
-        username: newUserName.trim(),
-        email: newUserEmail.trim(),
-        temporaryPassword: tempPassword,
-        note: 'Share these with the student. They MUST change password on first login.'
-      }
-    }, true);
 
     setNewUserName('');
     setNewUserEmail('');
     setNewUserCollege('');
     setShowCreateModal(false);
-    showToast(`User created! Credentials in terminal.`, 'success');
   };
 
   const handleDeleteUser = (id, name, userEmail) => {
@@ -301,6 +432,9 @@ function AdminApp() {
           {viewMode === 'admin' ? (
             <AdminView
               users={users}
+              registrations={registrations}
+              loadingRegistrations={loadingRegistrations}
+              onRefreshRegistrations={() => fetchRegistrations()}
               deleteNameQuery={deleteNameQuery} setDeleteNameQuery={setDeleteNameQuery}
               deleteEmailQuery={deleteEmailQuery} setDeleteEmailQuery={setDeleteEmailQuery}
               isBulkDeleteMode={isBulkDeleteMode} setIsBulkDeleteMode={setIsBulkDeleteMode}

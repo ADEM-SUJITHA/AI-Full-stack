@@ -1,10 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import './admin.css';
-import apiConfig from './apiConfig';
+import apiConfig from './ApiConfig';
 
-const EVENT_LIST = [
-  { id: '660c07e812d34e9ba0cd99ef', title: 'Tech Summit 2026', category: 'Technology', date: 'Oct 15, 2026', time: '09:00 AM', location: 'San Francisco, CA', description: 'Annual summit focusing on the latest in technology.', color: '#3b82f6' },
-  { id: '660c07e812d34e9ba0cd99f0', title: 'Innovation Expo 2026', category: 'Innovation', date: 'Nov 20, 2026', time: '10:00 AM', location: 'New York, NY', description: 'Showcase of cutting-edge innovations and startups.', color: '#8b5cf6' }
+const MOCK_EVENTS = [
+  { _id: '660c07e812d34e9ba0cd99ef', name: 'Tech Summit 2026', category: 'Technology', date: '2026-10-10', time: '10:00 AM', location: 'Silicon Valley Center', description: 'Tech conference.', color: '#3b82f6' },
+  { _id: '6a213e59a39fd2f0cebffd90', name: 'Mobile App Development', category: 'Web Development', date: '2026-07-08', time: '10:00 AM', location: 'Hyderabad', description: 'Hands-on workshop on mobile development.', color: '#8b5cf6' },
+  { _id: '6a213e56a39fd2f0cebffd88', name: 'Cyber Security Conference', category: 'Cybersecurity', date: '2026-06-25', time: '09:00 AM', location: 'Hyderabad', description: 'Annual cybersecurity conference.', color: '#10b981' },
+  { _id: '6a213e59a39fd2f0cebffd92', name: 'DevOps Best Practices', category: 'Web Development', date: '2026-07-12', time: '02:00 PM', location: 'Online', description: 'Webinar on DevOps tools and practices.', color: '#f59e0b' },
 ];
 
 function LoginPage({ onLogin }) {
@@ -23,79 +25,35 @@ function LoginPage({ onLogin }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData)
       });
-      const data = await res.json().catch(() => ({}));
+
+      const contentType = res.headers.get('content-type') || '';
+      let data = {};
+      if (contentType.includes('application/json')) {
+        data = await res.json();
+      } else {
+        data = { success: false, message: 'Server returned non-JSON (may be sleeping or unavailable).' };
+      }
 
       if (data.success && data.token) {
-        onLogin(formData.email, false);
+        onLogin(formData.email, data.isFirstLogin || false, data.token);
         return;
       }
 
-      // Local Fallback
+      // Local Fallback on API failure
       const provisioned = JSON.parse(localStorage.getItem('provisionedUsers') || '{}');
       const localUser = provisioned[formData.email];
       if (localUser) {
         if (localUser.password === formData.password) {
-          onLogin(formData.email, localUser.isFirstLogin === true);
-          return;
-        } else {
-          setErrorMsg('Invalid credentials');
+          onLogin(formData.email, localUser.isFirstLogin === true, '');
           return;
         }
-      } else {
-        // Public Access Fallback
-        const publicUsers = JSON.parse(localStorage.getItem('publicUsers') || '{}');
-        const pubUser = publicUsers[formData.email];
-        if (pubUser) {
-          if (pubUser.password === formData.password) {
-            onLogin(formData.email, false);
-            return;
-          } else {
-            setErrorMsg('Invalid credentials');
-            return;
-          }
-        } else {
-          // Auto-register new public user
-          publicUsers[formData.email] = {
-            email: formData.email,
-            password: formData.password
-          };
-          localStorage.setItem('publicUsers', JSON.stringify(publicUsers));
-          onLogin(formData.email, false);
-          return;
-        }
+        setErrorMsg('Invalid credentials');
+        return;
       }
+
+      setErrorMsg(data.message || 'Incorrect credentials. Please try again.');
     } catch (err) {
-      const provisioned = JSON.parse(localStorage.getItem('provisionedUsers') || '{}');
-      const localUser = provisioned[formData.email];
-      if (localUser) {
-        if (localUser.password === formData.password) {
-          onLogin(formData.email, localUser.isFirstLogin === true);
-          return;
-        } else {
-          setErrorMsg('Invalid credentials');
-          return;
-        }
-      } else {
-        const publicUsers = JSON.parse(localStorage.getItem('publicUsers') || '{}');
-        const pubUser = publicUsers[formData.email];
-        if (pubUser) {
-          if (pubUser.password === formData.password) {
-            onLogin(formData.email, false);
-            return;
-          } else {
-            setErrorMsg('Invalid credentials');
-            return;
-          }
-        } else {
-          publicUsers[formData.email] = {
-            email: formData.email,
-            password: formData.password
-          };
-          localStorage.setItem('publicUsers', JSON.stringify(publicUsers));
-          onLogin(formData.email, false);
-          return;
-        }
-      }
+      setErrorMsg('Connection error. Try again later.');
     } finally {
       setIsLoading(false);
     }
@@ -160,24 +118,35 @@ function UpdatePasswordPage({ email, onUpdate }) {
     setErrorMsg('');
     setIsLoading(true);
 
+    const token = localStorage.getItem('token');
+
     try {
-      const res = await fetch(apiConfig.updatePassword || 'http://localhost:5000/api/users/update-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, currentPassword, newPassword })
+      const res = await fetch(apiConfig.changePassword, {
+        method: 'PUT',
+        headers: { 
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({ currentPassword, newPassword })
       });
-      const data = await res.json().catch(() => ({}));
+      const contentType = res.headers.get('content-type') || '';
+      let data = {};
+      if (contentType.includes('application/json')) {
+        data = await res.json();
+      }
 
       if (data.success) {
-        const provisioned = JSON.parse(localStorage.getItem('provisionedUsers') || '{}');
-        if (provisioned[email]) {
-          provisioned[email].password = newPassword;
-          localStorage.setItem('provisionedUsers', JSON.stringify(provisioned));
+        const provisionedLocal = JSON.parse(localStorage.getItem('provisionedUsers') || '{}');
+        if (provisionedLocal[email]) {
+          provisionedLocal[email].password = newPassword;
+          provisionedLocal[email].isFirstLogin = false;
+          localStorage.setItem('provisionedUsers', JSON.stringify(provisionedLocal));
         }
         onUpdate();
         return;
       }
 
+      // Local fallback if API fails
       const provisionedLocal = JSON.parse(localStorage.getItem('provisionedUsers') || '{}');
       if (provisionedLocal[email]) {
          if (provisionedLocal[email].password !== currentPassword) {
@@ -272,37 +241,103 @@ function UserApp() {
 
   const [activeTab, setActiveTab] = useState('events'); // 'events', 'dashboard'
   const [selectedEventId, setSelectedEventId] = useState(null);
+  const [selectedEventName, setSelectedEventName] = useState('');
+
+  // Events from live API
+  const [eventList, setEventList] = useState([]);
+  const [loadingEvents, setLoadingEvents] = useState(false);
 
   // Event Registration State
   const [regForm, setRegForm] = useState({ name: '', email: '' });
   const [regMsg, setRegMsg] = useState('');
+  const [regSuccess, setRegSuccess] = useState(false);
 
-  // Dashboard state
-  const [allUsers, setAllUsers] = useState([]);
+  // Dashboard state — profile from API
+  const [profile, setProfile] = useState({ name: '', email: '' });
+  const [loadingProfile, setLoadingProfile] = useState(false);
+
+  // Dashboard state — registered events from API
+  const [myEvents, setMyEvents] = useState([]);
+  const [loadingMyEvents, setLoadingMyEvents] = useState(false);
+
   const [searchEvent, setSearchEvent] = useState('');
 
-  useEffect(() => {
-    if (isAuthenticated) {
-      loadUsers();
-      // Poll for users to keep synced
-      const interval = setInterval(loadUsers, 2000);
-      return () => clearInterval(interval);
-    }
-  }, [isAuthenticated]);
-
-  const loadUsers = () => {
-    const saved = localStorage.getItem('provisionedUsers');
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      setAllUsers(Object.values(parsed).map((u, idx) => ({ id: 1000 + idx, ...u })));
-    } else {
-      setAllUsers([]);
+  // ── Fetch Live Events from API ──────────────────────────────────────────────
+  const fetchEvents = async () => {
+    setLoadingEvents(true);
+    try {
+      const res = await fetch(apiConfig.events);
+      const contentType = res.headers.get('content-type') || '';
+      if (!contentType.includes('application/json')) throw new Error('Non-JSON response');
+      const data = await res.json();
+      const list = Array.isArray(data) ? data : (data.events || data.data || []);
+      setEventList(list.length > 0 ? list : MOCK_EVENTS);
+    } catch {
+      setEventList(MOCK_EVENTS);
+    } finally {
+      setLoadingEvents(false);
     }
   };
 
-  const handleLogin = (email, needsUpdate) => {
+  // ── Fetch User Profile via GET /api/users/profile ──────────────────────────
+  const fetchProfile = async () => {
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    setLoadingProfile(true);
+    try {
+      const res = await fetch(apiConfig.getProfile, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const data = await res.json();
+        if (data.success && data.user) {
+          setProfile({ name: data.user.name || '', email: data.user.email || '' });
+          return;
+        }
+      }
+    } catch { /* ignore */ } finally {
+      setLoadingProfile(false);
+    }
+    // Fallback: use stored email
+    const storedEmail = loggedInEmail || localStorage.getItem('user_email') || '';
+    setProfile(prev => ({ ...prev, email: storedEmail }));
+  };
+
+  // ── Fetch Registered Events via GET /api/users/events ──────────────────────
+  const fetchMyEvents = async () => {
+    const token = localStorage.getItem('token');
+    if (!token) return;
+    setLoadingMyEvents(true);
+    try {
+      const res = await fetch(apiConfig.getRegisteredEvents, {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const data = await res.json();
+        if (data.success && data.events) {
+          setMyEvents(data.events);
+        }
+      }
+    } catch { /* ignore */ } finally {
+      setLoadingMyEvents(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      fetchEvents();
+      fetchProfile();
+      fetchMyEvents();
+    }
+  }, [isAuthenticated]);
+
+  const handleLogin = (email, needsUpdate, token) => {
+    localStorage.setItem('token', token || '');
+    localStorage.setItem('user_email', email);
+    setLoggedInEmail(email);
     if (needsUpdate) {
-      setLoggedInEmail(email);
       setShowUpdatePassword(true);
     } else {
       localStorage.setItem('user_auth', 'true');
@@ -316,21 +351,77 @@ function UserApp() {
     setIsAuthenticated(true);
   };
 
-  const handleLogout = () => {
+  // ── Logout via POST /api/auth/logout ──────────────────────────────────────
+  const handleLogout = async () => {
+    const token = localStorage.getItem('token');
+    try {
+      if (token) {
+        await fetch(apiConfig.logout, {
+          method: 'POST',
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+      }
+    } catch { /* ignore */ }
     localStorage.removeItem('user_auth');
+    localStorage.removeItem('token');
+    localStorage.removeItem('user_email');
     setIsAuthenticated(false);
     setShowUpdatePassword(false);
+    setMyEvents([]);
+    setProfile({ name: '', email: '' });
   };
 
-  const handleRegisterEvent = (e) => {
+  // ── Register for Event via POST /api/registrations ────────────────────────
+  async function handleRegisterEvent(e) {
     e.preventDefault();
-    setRegMsg(`Successfully registered ${regForm.name} for Event ID: ${selectedEventId}`);
-    setTimeout(() => {
-      setSelectedEventId(null);
-      setRegMsg('');
-      setRegForm({ name: '', email: '' });
-    }, 3000);
-  };
+    setRegMsg('Registering...');
+    setRegSuccess(false);
+
+    try {
+      const res = await fetch(apiConfig.register, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: regForm.name,
+          email: regForm.email,
+          eventId: selectedEventId
+        })
+      });
+      const contentType = res.headers.get('content-type') || '';
+      let data = {};
+      if (contentType.includes('application/json')) {
+        data = await res.json();
+      }
+
+      if (data.success) {
+        setRegSuccess(true);
+        setRegMsg(data.message || `Successfully registered for "${selectedEventName}"!`);
+        // Refresh registered events
+        fetchMyEvents();
+        setTimeout(() => {
+          setSelectedEventId(null);
+          setSelectedEventName('');
+          setRegMsg('');
+          setRegSuccess(false);
+          setRegForm({ name: '', email: '' });
+        }, 3000);
+      } else {
+        setRegMsg(data.message || 'Registration failed');
+        setTimeout(() => {
+          setSelectedEventId(null);
+          setSelectedEventName('');
+          setRegMsg('');
+        }, 3000);
+      }
+    } catch {
+      setRegMsg('Connection error. Try again.');
+      setTimeout(() => {
+        setSelectedEventId(null);
+        setSelectedEventName('');
+        setRegMsg('');
+      }, 3000);
+    }
+  }
 
   if (!isAuthenticated && !showUpdatePassword) {
     return <LoginPage onLogin={handleLogin} />;
@@ -340,13 +431,13 @@ function UserApp() {
     return <UpdatePasswordPage email={loggedInEmail} onUpdate={handlePasswordUpdated} />;
   }
 
-  const filteredEvents = EVENT_LIST.filter(ev => 
-    ev.title.toLowerCase().includes(searchEvent.toLowerCase())
+  const filteredEvents = eventList.filter(ev =>
+    (ev.name || ev.title || '').toLowerCase().includes(searchEvent.toLowerCase())
   );
 
   return (
     <div className="dashboard-container">
-      {/* Top Navbar matching the sketch */}
+      {/* Top Navbar */}
       <div style={{
         display: 'flex', gap: '10px', padding: '20px 40px',
         backgroundColor: 'var(--card-bg)', borderBottom: '1px solid var(--border-color)',
@@ -357,28 +448,28 @@ function UserApp() {
           <div style={{ display: 'flex', gap: '10px' }}>
             <button 
               className="action-btn"
-            style={{ 
-              backgroundColor: activeTab === 'events' ? 'var(--primary-color)' : 'transparent',
-              color: activeTab === 'events' ? 'white' : 'var(--text-main)',
-              border: '1px solid var(--border-color)',
-              width: '120px'
-            }}
-            onClick={() => { setActiveTab('events'); setSelectedEventId(null); }}
-          >
-            Events
-          </button>
-          <button 
-            className="action-btn"
-            style={{ 
-              backgroundColor: activeTab === 'dashboard' ? 'var(--primary-color)' : 'transparent',
-              color: activeTab === 'dashboard' ? 'white' : 'var(--text-main)',
-              border: '1px solid var(--border-color)',
-              width: '120px'
-            }}
-            onClick={() => { setActiveTab('dashboard'); setSelectedEventId(null); }}
-          >
-            Dashboard
-          </button>
+              style={{ 
+                backgroundColor: activeTab === 'events' ? 'var(--primary-color)' : 'transparent',
+                color: activeTab === 'events' ? 'white' : 'var(--text-main)',
+                border: '1px solid var(--border-color)',
+                width: '120px'
+              }}
+              onClick={() => { setActiveTab('events'); setSelectedEventId(null); }}
+            >
+              Events
+            </button>
+            <button 
+              className="action-btn"
+              style={{ 
+                backgroundColor: activeTab === 'dashboard' ? 'var(--primary-color)' : 'transparent',
+                color: activeTab === 'dashboard' ? 'white' : 'var(--text-main)',
+                border: '1px solid var(--border-color)',
+                width: '120px'
+              }}
+              onClick={() => { setActiveTab('dashboard'); setSelectedEventId(null); }}
+            >
+              Dashboard
+            </button>
           </div>
         </div>
         <button className="action-btn logout-btn" style={{ width: '120px' }} onClick={handleLogout}>
@@ -387,10 +478,19 @@ function UserApp() {
       </div>
 
       <div className="content-area" style={{ maxWidth: '1000px', margin: '0 auto', width: '100%' }}>
+        {/* Registration Form */}
         {selectedEventId ? (
           <div className="filter-card" style={{ maxWidth: '500px', margin: '40px auto' }}>
             <h1 style={{ marginBottom: '20px', fontSize: '1.2rem', color: 'var(--text-main)' }}>Event Registration</h1>
-            {regMsg && <div className="error-message" style={{ backgroundColor: '#ecfdf5', color: '#059669', borderColor: '#059669' }}>{regMsg}</div>}
+            {regMsg && (
+              <div className="error-message" style={{
+                backgroundColor: regSuccess ? '#ecfdf5' : '#fef2f2',
+                color: regSuccess ? '#059669' : '#dc2626',
+                borderColor: regSuccess ? '#059669' : '#dc2626'
+              }}>
+                {regMsg}
+              </div>
+            )}
             <form onSubmit={handleRegisterEvent} style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
               <div className="input-group" style={{ marginBottom: 0 }}>
                 <label>Full Name</label>
@@ -405,14 +505,14 @@ function UserApp() {
                 </div>
               </div>
               <div className="input-group" style={{ marginBottom: 0 }}>
-                <label>Event ID (No changes)</label>
+                <label>Event (No changes)</label>
                 <div className="input-wrapper" style={{ backgroundColor: '#f1f5f9' }}>
-                  <input readOnly value={selectedEventId} style={{ color: 'var(--text-muted)' }} />
+                  <input readOnly value={selectedEventName || selectedEventId} style={{ color: 'var(--text-muted)' }} />
                 </div>
               </div>
               <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
                 <button type="submit" className="login-btn" style={{ marginTop: 0, flex: 1 }}>Register</button>
-                <button type="button" className="action-btn logout-btn" style={{ flex: 1 }} onClick={() => setSelectedEventId(null)}>Cancel</button>
+                <button type="button" className="action-btn logout-btn" style={{ flex: 1 }} onClick={() => { setSelectedEventId(null); setRegMsg(''); setRegSuccess(false); }}>Cancel</button>
               </div>
             </form>
           </div>
@@ -428,85 +528,149 @@ function UserApp() {
                 />
               </div>
             </div>
-            <div className="users-grid">
-              {filteredEvents.map(ev => (
-                <div key={ev.id} className="user-card" style={{ padding: 0, display: 'flex', flexDirection: 'column', minHeight: '350px', overflow: 'hidden' }}>
-                  <div style={{ height: '160px', backgroundColor: ev.color || '#3b82f6', width: '100%', flexShrink: 0 }}></div>
-                  
-                  <div style={{ padding: '22px', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                    <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '15px' }}>
-                        <h3 style={{ fontSize: '1.2rem', margin: 0, color: 'var(--text-main)' }}>{ev.title}</h3>
-                        <div className="db-id" style={{ margin: 0, padding: '4px 12px', borderRadius: '12px' }}>{ev.category}</div>
+
+            {loadingEvents ? (
+              <div style={{ textAlign: 'center', padding: '60px 20px', color: 'var(--text-muted)' }}>
+                Loading events...
+              </div>
+            ) : (
+              <div className="users-grid">
+                {filteredEvents.map((ev, idx) => {
+                  const COLORS = ['#3b82f6', '#8b5cf6', '#10b981', '#f59e0b', '#f43f5e', '#6366f1'];
+                  const bgColor = ev.color || COLORS[idx % COLORS.length];
+                  return (
+                    <div key={ev._id} className="user-card" style={{ padding: 0, display: 'flex', flexDirection: 'column', minHeight: '350px', overflow: 'hidden' }}>
+                      <div style={{ height: '160px', backgroundColor: bgColor, width: '100%', flexShrink: 0 }}></div>
+                      
+                      <div style={{ padding: '22px', flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '15px' }}>
+                            <h3 style={{ fontSize: '1.2rem', margin: 0, color: 'var(--text-main)' }}>{ev.name || ev.title}</h3>
+                            <div className="db-id" style={{ margin: 0, padding: '4px 12px', borderRadius: '12px' }}>{ev.category || 'General'}</div>
+                          </div>
+                          <div className="card-details">
+                            <div className="detail-item">
+                              <span className="detail-label">DATE:</span>
+                              <span className="detail-val">{ev.date ? new Date(ev.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'TBD'}</span>
+                            </div>
+                            {ev.time && (
+                              <div className="detail-item">
+                                <span className="detail-label">TIME:</span>
+                                <span className="detail-val">{ev.time}</span>
+                              </div>
+                            )}
+                            <div className="detail-item">
+                              <span className="detail-label">LOCATION:</span>
+                              <span className="detail-val">{ev.location || 'TBD'}</span>
+                            </div>
+                            {ev.description && (
+                              <div className="detail-item" style={{ marginTop: '10px' }}>
+                                <span className="detail-label">DESCRIPTION:</span>
+                                <span className="detail-val" style={{ display: 'block', marginTop: '4px', lineHeight: '1.4', color: 'var(--text-muted)' }}>{ev.description}</span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                        <button 
+                          className="action-btn create-btn" 
+                          style={{ marginTop: '20px' }}
+                          onClick={() => {
+                            setSelectedEventId(ev._id);
+                            setSelectedEventName(ev.name || ev.title || '');
+                          }}
+                        >
+                          Register
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : (
+          /* Dashboard Tab */
+          <div>
+            <h1 style={{ fontSize: '1.5rem', marginBottom: '10px' }}>My Dashboard</h1>
+
+            {/* Profile Section */}
+            {loadingProfile ? (
+              <p style={{ color: 'var(--text-muted)' }}>Loading profile...</p>
+            ) : (
+              <div className="filter-card" style={{ marginBottom: '30px' }}>
+                <h3 style={{ color: 'var(--text-main)', marginBottom: '12px' }}>👤 Profile</h3>
+                <div className="card-details">
+                  {profile.name && (
+                    <div className="detail-item">
+                      <span className="detail-label">NAME:</span>
+                      <span className="detail-val">{profile.name}</span>
+                    </div>
+                  )}
+                  <div className="detail-item">
+                    <span className="detail-label">EMAIL:</span>
+                    <span className="detail-val">{profile.email || loggedInEmail || localStorage.getItem('user_email') || '—'}</span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Registered Events Section */}
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <p style={{ color: 'var(--text-muted)', margin: 0 }}>
+                Your registered events — pulled from the database.
+              </p>
+              <button
+                className="action-btn create-btn"
+                style={{ padding: '8px 16px' }}
+                onClick={fetchMyEvents}
+                disabled={loadingMyEvents}
+              >
+                {loadingMyEvents ? 'Loading...' : '🔄 Refresh'}
+              </button>
+            </div>
+
+            {loadingMyEvents ? (
+              <div style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
+                Loading registered events...
+              </div>
+            ) : (
+              <div className="users-grid">
+                {myEvents.length === 0 ? (
+                  <div className="empty-state" style={{ gridColumn: '1 / -1' }}>
+                    <p>No registered events found. Register for an event to see it here.</p>
+                  </div>
+                ) : (
+                  myEvents.map(ev => (
+                    <div key={ev._id} className="user-card">
+                      <div className="card-header-row">
+                        <div className="user-avatar" style={{ background: 'linear-gradient(135deg, #6366f1, #8b5cf6)', fontSize: '1.2rem' }}>📅</div>
+                        <div className="db-id" style={{ padding: '4px 10px', borderRadius: '12px' }}>{ev.category || 'General'}</div>
                       </div>
                       <div className="card-details">
                         <div className="detail-item">
-                          <span className="detail-label">DATE:</span>
-                          <span className="detail-val">{ev.date}</span>
+                          <span className="detail-label">EVENT:</span>
+                          <span className="detail-val">{ev.name}</span>
                         </div>
                         <div className="detail-item">
-                          <span className="detail-label">TIME:</span>
-                          <span className="detail-val">{ev.time}</span>
+                          <span className="detail-label">DATE:</span>
+                          <span className="detail-val">{ev.date ? new Date(ev.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'TBD'}</span>
                         </div>
                         <div className="detail-item">
                           <span className="detail-label">LOCATION:</span>
-                          <span className="detail-val">{ev.location}</span>
+                          <span className="detail-val">{ev.location || 'TBD'}</span>
                         </div>
-                        <div className="detail-item" style={{ marginTop: '10px' }}>
-                          <span className="detail-label">DESCRIPTION:</span>
-                          <span className="detail-val" style={{ display: 'block', marginTop: '4px', lineHeight: '1.4', color: 'var(--text-muted)' }}>{ev.description}</span>
-                        </div>
+                        {ev.description && (
+                          <div className="detail-item">
+                            <span className="detail-label">INFO:</span>
+                            <span className="detail-val" style={{ color: 'var(--text-muted)' }}>{ev.description}</span>
+                          </div>
+                        )}
                       </div>
                     </div>
-                    <button 
-                      className="action-btn create-btn" 
-                      style={{ marginTop: '20px' }}
-                      onClick={() => setSelectedEventId(ev.id)}
-                    >
-                      Register
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        ) : (
-          <div>
-            <h1 style={{ fontSize: '1.5rem', marginBottom: '10px' }}>Admin Dashboard</h1>
-            <p style={{ color: 'var(--text-muted)', marginBottom: '30px' }}>
-              All users profiles which are in the admin page. (Syncs automatically when created/deleted in admin page)
-            </p>
-            
-            <div className="users-grid">
-              {allUsers.length === 0 ? (
-                <div className="empty-state" style={{ gridColumn: '1 / -1' }}>
-                  <p>No users found in database.</p>
-                </div>
-              ) : (
-                allUsers.map(user => (
-                  <div key={user.email} className="user-card">
-                    <div className="card-header-row">
-                      <div className="user-avatar">{user.name.substring(0, 2).toUpperCase()}</div>
-                      <div className="db-id">DATABASE ID: {user.id}</div>
-                    </div>
-                    <div className="card-details">
-                      <div className="detail-item">
-                        <span className="detail-label">NAME:</span>
-                        <span className="detail-val">{user.name}</span>
-                      </div>
-                      <div className="detail-item">
-                        <span className="detail-label">EMAIL:</span>
-                        <span className="detail-val">{user.email}</span>
-                      </div>
-                      <div className="detail-item">
-                        <span className="detail-label">COLLEGE:</span>
-                        <span className="detail-val">{user.college || 'N/A'}</span>
-                      </div>
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
+                  ))
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>

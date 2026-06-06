@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import apiConfig from '../apiConfig';
+import apiConfig from '../ApiConfig';
 import './UserDashboard.css';
 
 function UserDashboard({ token, log, addToast }) {

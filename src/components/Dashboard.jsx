@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import apiConfig from '../apiConfig';
+import apiConfig from '../ApiConfig';
 
 function Dashboard({ token, role, log, addToast, navigateToTab }) {
   const [subTab, setSubTab] = useState('overview');

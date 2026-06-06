@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import apiConfig from '../apiConfig';
+import apiConfig from '../ApiConfig';
 
 function PublicView({ setToken, setRole, log, addToast }) {
   const [regForm, setRegForm] = useState({ name: '', email: '' });

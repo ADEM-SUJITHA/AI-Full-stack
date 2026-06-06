@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import apiConfig from '../apiConfig';
+import apiConfig from '../ApiConfig';
 
 // Fallback events shown when live API is unavailable
 const MOCK_EVENTS = [

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import apiConfig from '../apiConfig';
+import apiConfig from '../ApiConfig';
 
 function Login({ prefillEmail, prefillPassword, onLoginSuccess, log, addToast }) {
   const [view, setView] = useState('login'); // 'login' | 'forgot'
