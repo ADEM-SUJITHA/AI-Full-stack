@@ -33,6 +33,21 @@ function LoginPage({ onLogin }) {
       return;
     }
 
+    // Check Local Provisioned Database FIRST (so admin-created users can log in instantly without backend credentials conflicts!)
+    const provisioned = JSON.parse(localStorage.getItem('provisionedUsers') || '{}');
+    const emailKey = Object.keys(provisioned).find(k => k.toLowerCase() === enteredEmail);
+    const localUser = emailKey ? provisioned[emailKey] : null;
+    if (localUser) {
+      if (localUser.password === formData.password) {
+        onLogin(emailKey, localUser.isFirstLogin === true, '');
+        setIsLoading(false);
+        return;
+      }
+      setErrorMsg('Invalid credentials');
+      setIsLoading(false);
+      return;
+    }
+
     try {
       const res = await fetch(apiConfig.login, {
         method: 'POST',
@@ -53,33 +68,8 @@ function LoginPage({ onLogin }) {
         return;
       }
 
-      // Local Fallback on API failure
-      const provisioned = JSON.parse(localStorage.getItem('provisionedUsers') || '{}');
-      const emailKey = Object.keys(provisioned).find(k => k.toLowerCase() === enteredEmail);
-      const localUser = emailKey ? provisioned[emailKey] : null;
-      if (localUser) {
-        if (localUser.password === formData.password) {
-          onLogin(emailKey, localUser.isFirstLogin === true, '');
-          return;
-        }
-        setErrorMsg('Invalid credentials');
-        return;
-      }
-
       setErrorMsg(data.message || 'Incorrect credentials. Please try again.');
     } catch (err) {
-      // Local Fallback on connection error / offline
-      const provisioned = JSON.parse(localStorage.getItem('provisionedUsers') || '{}');
-      const emailKey = Object.keys(provisioned).find(k => k.toLowerCase() === enteredEmail);
-      const localUser = emailKey ? provisioned[emailKey] : null;
-      if (localUser) {
-        if (localUser.password === formData.password) {
-          onLogin(emailKey, localUser.isFirstLogin === true, '');
-          return;
-        }
-        setErrorMsg('Invalid credentials');
-        return;
-      }
       setErrorMsg('Connection error. Try again later.');
     } finally {
       setIsLoading(false);
