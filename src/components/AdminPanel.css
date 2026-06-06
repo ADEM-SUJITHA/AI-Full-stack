@@ -1,0 +1,24 @@
+.admin-table {
+  width: 100%;
+  margin-top: 20px;
+  border-collapse: collapse;
+}
+
+.admin-table th {
+  background: #f3f4f6;
+  padding: 10px;
+  text-align: left;
+  font-size: 14px;
+  color: var(--text-light);
+  border-bottom: 2px solid var(--border);
+}
+
+.admin-table td {
+  padding: 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+
+.admin-table small {
+  color: var(--text-light);
+}

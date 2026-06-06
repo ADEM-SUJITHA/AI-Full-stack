@@ -1,0 +1,23 @@
+.profile-section-divider {
+  margin-bottom: 25px;
+  padding-bottom: 20px;
+  border-bottom: 1px dashed var(--border);
+}
+
+.events-list {
+  margin-top: 20px;
+  padding-left: 0;
+  list-style-type: none;
+}
+
+.event-item {
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.event-item small {
+  color: var(--text-light);
+  display: block;
+  margin-top: 4px;
+}
