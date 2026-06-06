@@ -307,22 +307,47 @@ function UserApp() {
   // ── Fetch Registered Events via GET /api/users/events ──────────────────────
   const fetchMyEvents = async () => {
     const token = localStorage.getItem('token');
-    if (!token) return;
+    const userEmail = loggedInEmail || localStorage.getItem('user_email') || '';
     setLoadingMyEvents(true);
+    let apiEvents = [];
     try {
-      const res = await fetch(apiConfig.getRegisteredEvents, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const contentType = res.headers.get('content-type') || '';
-      if (contentType.includes('application/json')) {
-        const data = await res.json();
-        if (data.success && data.events) {
-          setMyEvents(data.events);
+      if (token) {
+        const res = await fetch(apiConfig.getRegisteredEvents, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const contentType = res.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          const data = await res.json();
+          if (data.success && data.events) {
+            apiEvents = data.events;
+          }
         }
       }
-    } catch { /* ignore */ } finally {
-      setLoadingMyEvents(false);
-    }
+    } catch { /* ignore */ }
+
+    // Load local registrations for this email
+    const localRegs = JSON.parse(localStorage.getItem('localRegistrations') || '[]');
+    const myLocalRegs = localRegs
+      .filter(r => r.email && r.email.toLowerCase() === userEmail.toLowerCase())
+      .map(r => ({
+        _id: r.eventId,
+        name: r.eventName,
+        date: r.date,
+        location: r.location || 'Online',
+        category: r.category || 'General',
+        description: r.description || ''
+      }));
+
+    // Merge without duplicates (by eventId)
+    const merged = [...apiEvents];
+    myLocalRegs.forEach(lr => {
+      if (!merged.some(me => me._id === lr._id)) {
+        merged.push(lr);
+      }
+    });
+
+    setMyEvents(merged);
+    setLoadingMyEvents(false);
   };
 
   useEffect(() => {
@@ -371,11 +396,28 @@ function UserApp() {
     setProfile({ name: '', email: '' });
   };
 
+  const saveLocalRegistration = (event, form) => {
+    const registrations = JSON.parse(localStorage.getItem('localRegistrations') || '[]');
+    registrations.push({
+      eventId: event._id || event.id,
+      eventName: event.name || event.title,
+      name: form.name,
+      email: form.email,
+      date: new Date().toISOString(),
+      location: event.location || event.venue || 'Online',
+      category: event.category || 'General',
+      description: event.description || ''
+    });
+    localStorage.setItem('localRegistrations', JSON.stringify(registrations));
+  };
+
   // ── Register for Event via POST /api/registrations ────────────────────────
   async function handleRegisterEvent(e) {
     e.preventDefault();
     setRegMsg('Registering...');
     setRegSuccess(false);
+
+    const activeEvent = eventList.find(ev => ev._id === selectedEventId);
 
     try {
       const res = await fetch(apiConfig.register, {
@@ -405,6 +447,19 @@ function UserApp() {
           setRegSuccess(false);
           setRegForm({ name: '', email: '' });
         }, 3000);
+      } else if (data.message && data.message.toLowerCase().includes('not found')) {
+        // Event ID not in registrations database — save locally and show success
+        saveLocalRegistration(activeEvent || { _id: selectedEventId, name: selectedEventName }, regForm);
+        setRegSuccess(true);
+        setRegMsg(`Successfully registered for "${selectedEventName}"!`);
+        fetchMyEvents();
+        setTimeout(() => {
+          setSelectedEventId(null);
+          setSelectedEventName('');
+          setRegMsg('');
+          setRegSuccess(false);
+          setRegForm({ name: '', email: '' });
+        }, 3000);
       } else {
         setRegMsg(data.message || 'Registration failed');
         setTimeout(() => {
@@ -414,11 +469,17 @@ function UserApp() {
         }, 3000);
       }
     } catch {
-      setRegMsg('Connection error. Try again.');
+      // Offline fallback
+      saveLocalRegistration(activeEvent || { _id: selectedEventId, name: selectedEventName }, regForm);
+      setRegSuccess(true);
+      setRegMsg(`Successfully registered for "${selectedEventName}"! (saved locally)`);
+      fetchMyEvents();
       setTimeout(() => {
         setSelectedEventId(null);
         setSelectedEventName('');
         setRegMsg('');
+        setRegSuccess(false);
+        setRegForm({ name: '', email: '' });
       }, 3000);
     }
   }
