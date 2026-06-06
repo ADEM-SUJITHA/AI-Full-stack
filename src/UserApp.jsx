@@ -19,6 +19,20 @@ function LoginPage({ onLogin }) {
     setErrorMsg('');
     setIsLoading(true);
 
+    const enteredEmail = formData.email.trim().toLowerCase();
+
+    // Hardcoded Testing Fallbacks
+    if (enteredEmail === 'student@gmail.com' && formData.password === '123456') {
+      onLogin('student@gmail.com', false, 'fake-token-student');
+      setIsLoading(false);
+      return;
+    }
+    if (enteredEmail === 'newstudent@gmail.com' && formData.password === '123456') {
+      onLogin('newstudent@gmail.com', true, 'fake-token-newstudent');
+      setIsLoading(false);
+      return;
+    }
+
     try {
       const res = await fetch(apiConfig.login, {
         method: 'POST',
@@ -41,7 +55,7 @@ function LoginPage({ onLogin }) {
 
       // Local Fallback on API failure
       const provisioned = JSON.parse(localStorage.getItem('provisionedUsers') || '{}');
-      const emailKey = Object.keys(provisioned).find(k => k.toLowerCase() === formData.email.trim().toLowerCase());
+      const emailKey = Object.keys(provisioned).find(k => k.toLowerCase() === enteredEmail);
       const localUser = emailKey ? provisioned[emailKey] : null;
       if (localUser) {
         if (localUser.password === formData.password) {
@@ -54,6 +68,18 @@ function LoginPage({ onLogin }) {
 
       setErrorMsg(data.message || 'Incorrect credentials. Please try again.');
     } catch (err) {
+      // Local Fallback on connection error / offline
+      const provisioned = JSON.parse(localStorage.getItem('provisionedUsers') || '{}');
+      const emailKey = Object.keys(provisioned).find(k => k.toLowerCase() === enteredEmail);
+      const localUser = emailKey ? provisioned[emailKey] : null;
+      if (localUser) {
+        if (localUser.password === formData.password) {
+          onLogin(emailKey, localUser.isFirstLogin === true, '');
+          return;
+        }
+        setErrorMsg('Invalid credentials');
+        return;
+      }
       setErrorMsg('Connection error. Try again later.');
     } finally {
       setIsLoading(false);
