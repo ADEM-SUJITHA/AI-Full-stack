@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SkillSphere LMS - Premium Learning Platform</title>
+  <meta name="description" content="Master modern skills online. Browse courses, categories, and events with full progress tracking and certification.">
+  <link rel="stylesheet" href="/style.css">
+  
+  <!-- FontAwesome Icons & Inter Font -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body>
+
+  <!-- Floating Toast Notifications -->
+  <div id="notification-container" class="notification-container"></div>
+
+  <!-- Global Loading Indicator -->
+  <div id="global-loader" class="modal-overlay" style="display: none; background: rgba(31, 41, 55, 0.75); z-index: 9999;">
+    <div style="text-align: center; color: white;">
+      <i class="fa-solid fa-circle-notch fa-spin fa-3x" style="color: var(--primary-purple); margin-bottom: 16px;"></i>
+      <h3 style="font-family: var(--font-family); font-weight: 700; font-size: 20px;">Processing Request...</h3>
+      <p style="font-size: 13px; color: var(--accent-purple-light); margin-top: 8px; max-width: 320px; margin-left: auto; margin-right: auto; line-height: 1.5;">
+        Connecting to the service. Please wait...
+      </p>
+    </div>
+  </div>
+
+  <!-- Main App Layout Wrapper -->
+  <div id="app-root">
+    
+    <!-- Top Header Navigation Bar -->
+    <nav class="navbar">
+      <div class="navbar-container">
+        <a href="#" class="navbar-logo" id="nav-logo">
+          <span class="logo-icon">S</span>
+          SkillSphere
+        </a>
+
+        <button class="navbar-toggle" id="navbar-toggle-btn" aria-label="Toggle navigation">
+          <span class="bar"></span>
+          <span class="bar"></span>
+          <span class="bar"></span>
+        </button>
+
+        <ul class="navbar-links" id="navbar-menu">
+          <li class="navbar-item"><a href="#" class="navbar-link active" id="nav-home">Home</a></li>
+          <li class="navbar-item"><a href="#" class="navbar-link" id="nav-courses">Courses</a></li>
+          <li class="navbar-item"><a href="#" class="navbar-link" id="nav-categories">Categories</a></li>
+          <li class="navbar-item"><a href="#" class="navbar-link" id="nav-events">Events</a></li>
+          
+          <!-- Public Navigation Links -->
+          <li class="navbar-item public-only"><a href="#" class="navbar-link" id="nav-login">Login</a></li>
+          <li class="navbar-item public-only"><a href="#" class="navbar-link navbar-signup-btn" id="nav-signup">Signup</a></li>
+          
+          <!-- Student Navigation Links -->
+          <li class="navbar-item student-only" style="display: none;"><a href="#" class="navbar-link" id="nav-dashboard">Dashboard</a></li>
+          <li class="navbar-item student-only" style="display: none;"><a href="#" class="navbar-link" id="nav-certs">My Certificates</a></li>
+          <li class="navbar-item student-only" style="display: none;"><a href="#" class="navbar-link" id="nav-logout">Logout</a></li>
+        </ul>
+      </div>
+    </nav>
+
+    <!-- Verification Pending Banner -->
+    <div id="verify-pending-banner" class="verification-banner" style="display: none;">
+      <i class="fa-solid fa-circle-exclamation"></i> Check your email inbox to verify your account! Enter the verification token on the verification screen.
+    </div>
+
+    <!-- Main Content Container -->
+    <main id="app-main" class="app-main">
+      
+      <!-- Top header bar (Logged in details banner) -->
+      <header id="app-header" class="app-header" style="display: none;">
+        <h1 class="page-title" id="page-title">Dashboard</h1>
+        <div class="header-actions">
+          <span class="badge badge-primary" id="header-role-badge">Role: User</span>
+          <button class="btn btn-secondary btn-sm" id="btn-change-password-trigger" title="Change Password">
+            <i class="fa-solid fa-key"></i> Pass
+          </button>
+        </div>
+      </header>
+
+      <!-- Dynamic Content Area -->
+      <div id="content-area">
+        
+        <!-- ================= 1. VIEW: PUBLIC LANDING (HOME) ================= -->
+        <section id="view-home">
+          <!-- Hero Section -->
+          <div class="hero-section">
+            <div class="container hero-container">
+              <div class="hero-content">
+                <h1 class="hero-heading">Learn New <span>Skills Online</span></h1>
+                <p class="hero-description">
+                  Unlock your true learning potential with SkillSphere. Join our platform, study at your own pace, and acquire industry-ready technical certifications under expert guidance.
+                </p>
+                <button class="btn btn-primary hero-btn" id="btn-hero-explore">
+                  Explore Courses
+                </button>
+              </div>
+              <div class="hero-image-wrapper">
+                <!-- Abstract glowing CSS illustration representing online catalog -->
+                <div style="background: linear-gradient(135deg, #7c3aed 0%, #3b82f6 100%); width: 100%; aspect-ratio: 1.5; display: flex; flex-direction: column; align-items: center; justify-content: center; color: white; padding: 24px; position: relative;">
+                  <i class="fa-solid fa-laptop-code" style="font-size: 6rem; text-shadow: 0 4px 20px rgba(0,0,0,0.25);"></i>
+                  <h3 style="margin-top: 16px; font-weight: 800; text-transform: uppercase; letter-spacing: 2px;">SkillSphere Platform</h3>
+                  <p style="color: rgba(255,255,255,0.85); font-size: 13px; margin-top: 8px;">Interactive Courses & Certifications</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Featured Courses Preview -->
+          <div class="section">
+            <div class="container">
+              <h2 class="section-title">Featured Courses</h2>
+              <div class="grid grid-4" id="home-courses-grid">
+                <!-- Injected via app.jsx -->
+              </div>
+            </div>
+          </div>
+
+          <!-- Featured Categories Preview -->
+          <div class="section gray-section">
+            <div class="container">
+              <h2 class="section-title">Featured Categories</h2>
+              <div class="grid grid-4" id="home-categories-grid">
+                <!-- Injected via app.jsx -->
+              </div>
+              <div class="preview-view-all">
+                <button class="btn btn-primary" id="btn-home-all-cats">View All Categories</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Upcoming Events Preview -->
+          <div class="section">
+            <div class="container">
+              <h2 class="section-title">Upcoming Events</h2>
+              <div class="grid grid-3" id="home-events-grid">
+                <!-- Injected via app.jsx -->
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 2. VIEW: COURSES CATALOG ================= -->
+        <section id="view-courses" style="display: none;" class="section">
+          <div class="container">
+            <h1 class="section-title">All Courses</h1>
+            <p style="text-align: center; color: var(--text-muted); margin-bottom: 40px; font-size: 1.1rem; max-width: 600px; margin-left: auto; margin-right: auto;">
+              Browse our high-quality courses curated by industry experts. Click "Learn More" to view full details.
+            </p>
+            <div class="grid grid-4" id="courses-catalog-grid">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= USER VIEW: COURSE BROWSER & LIBRARY ================= -->
+        <section id="view-user-courses" style="display: none;" class="section">
+          <div class="container">
+            <h1 class="section-title">Learning Library Hierarchy</h1>
+            <p style="text-align: center; color: var(--text-muted); margin-bottom: 40px; font-size: 1.1rem; max-width: 600px; margin-left: auto; margin-right: auto;">
+              Navigate through departments, categories, domains, and tracks to discover curated courses.
+            </p>
+            <div class="hierarchy-browser">
+              <div class="hierarchy-crumbs" id="hierarchy-crumbs">
+                <span class="crumb-item" data-level="root">Departments</span>
+              </div>
+              <div id="hierarchy-loader" style="text-align: center; padding: 40px; display: none;">
+                <i class="fa-solid fa-circle-notch fa-spin fa-2x" style="color: var(--primary-purple);"></i>
+                <p style="margin-top: 12px; color: var(--text-muted);">Fetching content tree...</p>
+              </div>
+              <div class="hierarchy-grid" id="hierarchy-items-grid">
+                <!-- Dynamically populated cards -->
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 3. VIEW: COURSE DETAILS ================= -->
+        <section id="view-course-details" style="display: none;">
+          <div class="course-banner-section">
+            <div class="course-banner-overlay"></div>
+            <!-- Gradient banner cover fallback -->
+            <div id="course-details-banner-bg" style="position: absolute; top:0; left:0; width:100%; height:100%; background: linear-gradient(135deg, #7c3aed 0%, #3b82f6 100%);"></div>
+            <div class="container course-banner-content">
+              <div class="course-badge" id="course-details-badge">Beginner</div>
+              <h1 class="course-detail-title" id="course-details-title">Course Title</h1>
+              <p class="course-detail-instructor" id="course-details-instructor">Instructed by Sarah Connor</p>
+            </div>
+          </div>
+
+          <div class="course-info-section section">
+            <div class="container course-info-container-new">
+              <!-- Left side: overview -->
+              <div class="course-main-content">
+                <div class="info-card-new">
+                  <h2 class="info-card-title">Course Description</h2>
+                  <p class="course-description-text" id="course-details-desc-short"></p>
+                  <p class="course-description-long" id="course-details-desc-long">
+                    This comprehensive course is designed to take you from a basic conceptual understanding to advanced hands-on implementation. Working through realistic examples, coding challenges, and practical assessments, you will learn the methodologies required to master this curriculum.
+                  </p>
+                  
+                  <div class="course-specs-bar">
+                    <div class="spec-bar-item">
+                      <span class="spec-bar-label">Duration:</span>
+                      <span class="spec-bar-value" id="course-details-spec-duration">10 Weeks</span>
+                    </div>
+                    <div class="spec-bar-item">
+                      <span class="spec-bar-label">Instructor:</span>
+                      <span class="spec-bar-value" id="course-details-spec-instructor">Sarah Connor</span>
+                    </div>
+                    <div class="spec-bar-item">
+                      <span class="spec-bar-label">Status:</span>
+                      <span class="spec-bar-value" id="course-details-spec-status">Active</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Right side: card graphical cover & enroll box -->
+              <div class="course-sidebar-new">
+                <div class="course-detail-image-card" id="course-details-graphic">
+                  <!-- Injected graphic box -->
+                </div>
+                
+                <div class="sidebar-enroll-card" id="course-details-action-card">
+                  <!-- Dynamic Enroll / Player redirect button -->
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 4. VIEW: CATEGORIES CATALOG ================= -->
+        <section id="view-categories" style="display: none;" class="section">
+          <div class="container">
+            <h1 class="section-title">All Categories</h1>
+            <p style="text-align: center; color: var(--text-muted); margin-bottom: 40px; font-size: 1.1rem; max-width: 600px; margin-left: auto; margin-right: auto;">
+              Explore our wide range of educational domains. Find the perfect subject area to expand your skills.
+            </p>
+            <div class="grid grid-4" id="categories-catalog-grid">
+              <!-- Dynamically populated -->
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 5. VIEW: CATEGORY DETAILS ================= -->
+        <section id="view-category-details" style="display: none;">
+          <div class="category-banner-section">
+            <div class="category-banner-overlay"></div>
+            <div id="category-details-banner-bg" style="position: absolute; top:0; left:0; width:100%; height:100%; background: linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%);"></div>
+            <div class="container category-banner-content">
+              <span class="category-badge">Learning Domain</span>
+              <h1 class="category-detail-title" id="category-details-title">Category Name</h1>
+            </div>
+          </div>
+
+          <div class="category-info-section section">
+            <div class="container category-info-container">
+              <div class="category-description-block">
+                <h2 class="info-card-title" style="margin-bottom:20px;">Domain Description</h2>
+                <p class="category-full-desc" id="category-details-desc">Category description goes here...</p>
+                <p class="category-extra-info" style="color:var(--text-muted); margin-top:20px; font-size:14px; line-height:1.7;">
+                  Our curriculum in this learning domain is structured to serve learners at all levels, combining academic theory with real-world applications. By choosing courses under this category, you will gain access to mentored projects, syllabus materials, and a community of active learners.
+                </p>
+              </div>
+
+              <div class="category-courses-block">
+                <h2 class="info-card-title" style="margin-bottom:20px;">Available Sub-Branches / Tracks</h2>
+                <div class="related-courses-grid" id="category-details-tracks-list">
+                  <!-- Injected list of domains, tracks or courses in this category -->
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 6. VIEW: EVENTS CATALOG ================= -->
+        <section id="view-events" style="display: none;" class="section">
+          <div class="container">
+            <h1 class="section-title">Events Hub</h1>
+            <p style="text-align: center; color: var(--text-muted); margin-bottom: 40px; font-size: 1.1rem; max-width: 600px; margin-left: auto; margin-right: auto;">
+              Participate in live coding contests, webinars, workshops, and career development seminars.
+            </p>
+            
+            <div class="dashboard-grid">
+              <div class="glass-card">
+                <h3 style="margin-bottom: 20px;"><i class="fa-solid fa-globe"></i> Available Public Events</h3>
+                <div id="user-events-available-list" style="display: flex; flex-direction: column; gap: 16px;">
+                  <!-- List of public events -->
+                </div>
+              </div>
+              
+              <div class="glass-card">
+                <h3 style="margin-bottom: 20px;"><i class="fa-solid fa-ticket"></i> Registered Events</h3>
+                <div id="user-events-registered-list" style="display: flex; flex-direction: column; gap: 12px;">
+                  <!-- User's registered events list -->
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 7. VIEW: EVENT DETAILS ================= -->
+        <section id="view-event-details" style="display: none;">
+          <div class="event-banner-section">
+            <div class="event-banner-overlay"></div>
+            <div id="event-details-banner-bg" style="position: absolute; top:0; left:0; width:100%; height:100%; background: linear-gradient(135deg, #10b981 0%, #059669 100%);"></div>
+            <div class="container event-banner-content">
+              <div class="event-badge">Upcoming Event</div>
+              <h1 class="event-detail-title" id="event-details-title">Event Title</h1>
+              <p class="event-detail-date-time" id="event-details-date-time">📅 Date | Location</p>
+            </div>
+          </div>
+
+          <div class="event-info-section section">
+            <div class="container event-info-container">
+              <div class="event-main-content">
+                <div class="info-card">
+                  <h2 class="info-card-title" style="margin-bottom:20px;">Event Overview</h2>
+                  <p class="event-description-text" id="event-details-desc-short">Event short description...</p>
+                  <p class="event-description-long" style="color:var(--text-muted); line-height:1.8; margin-top:16px;">
+                    SkillSphere is proud to present this corporate session series to help members gain direct access to industry insights and hands-on guidance. During this live event, speakers will outline modern methodologies, workflows, and best practices. There will be an open Q&A session at the end for all registered attendees.
+                  </p>
+                </div>
+              </div>
+
+              <div class="event-sidebar">
+                <div class="glass-card" id="event-details-action-card">
+                  <!-- Registration form or Success ticket badge -->
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 8. VIEW: LOGIN ================= -->
+        <section id="view-login" style="display: none;" class="section">
+          <div class="container" style="display: flex; justify-content: center;">
+            <div class="auth-card">
+              <div class="auth-header">
+                <h2>Welcome Back</h2>
+                <p>Log in to your SkillSphere account to resume your learning journey.</p>
+                <div style="margin-top: 12px;">
+                  <span id="login-api-badge" class="badge badge-primary" style="font-size: 11px; padding: 4px 8px; font-weight: 600;">API Target: Live Render Server</span>
+                </div>
+              </div>
+
+              <form id="form-login" class="auth-form">
+                <div class="form-group">
+                  <label for="login-email">Email Address</label>
+                  <input type="email" id="login-email" placeholder="name@domain.com" required value="">
+                </div>
+
+                <div class="form-group">
+                  <label for="login-password">Password</label>
+                  <input type="password" id="login-password" placeholder="••••••••" required value="">
+                </div>
+
+                <button type="submit" class="btn btn-primary auth-btn">
+                  Login
+                </button>
+              </form>
+
+              <div class="auth-footer" style="margin-top: 24px; text-align: center; font-size: 13px;">
+                <p>Don't have an account? <a href="#" id="link-signup-redirect" style="color:var(--primary-purple); font-weight:700;">Ask Administrator</a></p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 9. VIEW: SIGNUP ================= -->
+        <section id="view-signup" style="display: none;" class="section">
+          <div class="container" style="display: flex; justify-content: center;">
+            <div class="auth-card" style="max-width: 500px;">
+              <div class="auth-header" style="text-align: center;">
+                <i class="fa-solid fa-user-lock" style="font-size: 3rem; color: var(--primary-purple); margin-bottom: 16px;"></i>
+                <h2>Account Registration</h2>
+                <p style="margin-top: 8px;">Registration is managed strictly by the platform administrator.</p>
+              </div>
+
+              <div style="background-color: var(--secondary-purple); border: 1px solid var(--accent-purple-light); padding: 20px; border-radius: var(--border-radius-lg); margin: 24px 0; font-size: 14px; color: var(--text-dark); line-height: 1.6;">
+                <strong>How to get access:</strong>
+                <ol style="margin-left: 20px; margin-top: 8px; display: flex; flex-direction: column; gap: 8px;">
+                  <li>The Learning Administrator will create your account credentials.</li>
+                  <li>You will receive an invite email containing a temporary password and a verification link.</li>
+                  <li>Paste the verification token into the verification portal to activate your account.</li>
+                </ol>
+              </div>
+
+              <div style="text-align: center;">
+                <button class="btn btn-primary" id="btn-signup-back-login" style="width: 100%;">Back to Login</button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 10. VIEW: VERIFY EMAIL ================= -->
+
+        <!-- ================= 11. VIEW: FORCE CHANGE PASSWORD ================= -->
+        <section id="view-change-password-force" style="display: none;" class="section">
+          <div class="container" style="display: flex; justify-content: center;">
+            <div class="auth-card">
+              <div class="auth-header">
+                <h2 style="color: var(--primary-purple);">Setup New Password</h2>
+                <p>This is your first login. You must update your password before proceeding.</p>
+              </div>
+              
+              <form id="form-force-password" class="auth-form">
+                <div class="form-group">
+                  <label for="force-new-password">New Password</label>
+                  <input type="password" id="force-new-password" placeholder="Min 6 characters" required minlength="6">
+                </div>
+                <div class="form-group">
+                  <label for="force-confirm-password">Confirm Password</label>
+                  <input type="password" id="force-confirm-password" placeholder="Re-enter password" required minlength="6">
+                </div>
+                <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 10px;">Save & Proceed</button>
+              </form>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 12. VIEW: STUDENT DASHBOARD ================= -->
+        <section id="view-student-dashboard" style="display: none;">
+          <!-- Metrics Widgets -->
+          <div class="metrics-grid">
+            <div class="metric-card">
+              <div class="metric-icon"><i class="fa-solid fa-graduation-cap"></i></div>
+              <div class="metric-info">
+                <span class="metric-value" id="user-metric-enrolled">0</span>
+                <span class="metric-label">Enrolled Courses</span>
+              </div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-icon" style="color:#10b981; background-color:#ecfdf5;"><i class="fa-solid fa-circle-check"></i></div>
+              <div class="metric-info">
+                <span class="metric-value" id="user-metric-completed">0</span>
+                <span class="metric-label">Completed Courses</span>
+              </div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-icon" style="color:#f59e0b; background-color:#fffbeb;"><i class="fa-solid fa-calendar-days"></i></div>
+              <div class="metric-info">
+                <span class="metric-value" id="user-metric-events">0</span>
+                <span class="metric-label">Registered Events</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Main Dashboard Tables -->
+          <div class="dashboard-grid">
+            <div class="glass-card">
+              <h3 style="margin-bottom: 20px; font-size:1.25rem;"><i class="fa-solid fa-play" style="color:var(--primary-purple); margin-right:8px;"></i> My Enrolled Courses</h3>
+              <div id="user-enrollment-list" class="table-wrapper">
+                <!-- Injected dynamic enrollment courses -->
+                <p style="padding: 20px; text-align: center; color: var(--text-dimmed);">You haven't enrolled in any courses yet. <a href="#" id="link-dash-browse" style="color: var(--primary-purple);">Browse library</a></p>
+              </div>
+            </div>
+            
+            <div class="glass-card" style="display: flex; flex-direction: column; gap: 24px;">
+              <div>
+                <h3 style="margin-bottom: 16px; font-size:1.2rem;"><i class="fa-solid fa-bullhorn" style="color:var(--primary-purple); margin-right:8px;"></i> Upcoming Events</h3>
+                <div id="user-dash-events-list" style="display: flex; flex-direction: column; gap: 12px;">
+                  <!-- Dynamic registered events list -->
+                  <p style="color: var(--text-dimmed); font-size: 13px;">No upcoming registered events.</p>
+                </div>
+              </div>
+              <div style="border-top: 1px solid var(--border-gray); padding-top: 20px;">
+                <h3 style="margin-bottom: 16px; font-size:1.2rem;"><i class="fa-solid fa-award" style="color:var(--primary-purple); margin-right:8px;"></i> Latest Certificate</h3>
+                <div id="user-dash-cert-display">
+                  <p style="color: var(--text-dimmed); font-size: 13px;">Finish courses at 100% to generate certificates.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 13. VIEW: COURSE PLAYER ================= -->
+        <section id="view-course-player" style="display: none;">
+          <div class="container" style="margin-top:20px; margin-bottom: 20px; display: flex; justify-content: space-between; align-items: center;">
+            <button class="btn btn-secondary btn-sm" id="btn-player-back">
+              <i class="fa-solid fa-arrow-left"></i> Back to Library
+            </button>
+            <div style="display: flex; gap: 12px;" id="player-action-btns">
+              <!-- Cancel Enrollment & Generate Certificate buttons dynamically injected -->
+            </div>
+          </div>
+
+          <div class="course-player-container">
+            <!-- Left accordion syllabus -->
+            <div class="player-sidebar">
+              <div class="player-sidebar-header">
+                <h3 id="player-course-name" style="font-size: 15px; margin-bottom: 8px; font-weight:700;">Course Player</h3>
+                <div class="progress-section">
+                  <div class="progress-track"><div id="player-course-progressbar" class="progress-bar"></div></div>
+                  <span class="progress-percentage" id="player-course-progress-text">0%</span>
+                </div>
+              </div>
+              <div class="player-sections" id="player-syllabus-list">
+                <!-- syllabus modules injected -->
+              </div>
+            </div>
+
+            <!-- Right content player panel -->
+            <div class="player-main">
+              <div class="video-container" id="player-content-viewer">
+                <!-- dynamic iframe or placeholder -->
+                <div class="video-placeholder">
+                  <div class="video-placeholder-icon"><i class="fa-solid fa-book-open-reader"></i></div>
+                  <h3>Select a sub-module from the syllabus</h3>
+                  <p>Click modules and items to view material, play videos, and complete tasks.</p>
+                </div>
+              </div>
+
+              <!-- content descriptions and toggles -->
+              <div class="glass-card">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 16px;">
+                  <div>
+                    <h2 id="player-content-title" style="font-size: 1.25rem;">Sub-module Title</h2>
+                    <span id="player-content-subtitle" style="font-size: 12px; color: var(--text-muted);">Instructor / Course details</span>
+                  </div>
+                  <div id="player-completion-toggle-container">
+                    <!-- Dynamic complete/incomplete btn -->
+                  </div>
+                </div>
+                <div id="player-content-desc" style="color: var(--text-muted); font-size: 14px; line-height:1.6;">
+                  Select items on the sidebar to read materials and complete assignments. Ensure all submodules are completed to earn your certificate!
+                </div>
+                
+                <div id="player-assignments-panel" style="margin-top: 24px; border-top: 1px solid var(--border-gray); padding-top: 20px; display: none;">
+                  <h4 style="margin-bottom: 12px;"><i class="fa-solid fa-file-signature" style="color:var(--primary-purple); margin-right:6px;"></i> Submodule Assignments</h4>
+                  <div id="player-assignments-list" style="display: flex; flex-direction: column; gap: 12px;">
+                    <!-- Module assignments injected here -->
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 14. VIEW: CERTIFICATES ================= -->
+        <section id="view-student-certificates" style="display: none;" class="section">
+          <div class="container">
+            <h1 class="section-title">My Certifications</h1>
+            <p style="text-align: center; color: var(--text-muted); margin-bottom: 40px; font-size: 1.1rem; max-width: 600px; margin-left: auto; margin-right: auto;">
+              View and download certificates earned for completing courses.
+            </p>
+            
+            <div class="dashboard-grid">
+              <div class="glass-card">
+                <h3 style="margin-bottom: 20px; font-size:1.2rem;"><i class="fa-solid fa-award" style="color:var(--primary-purple); margin-right:8px;"></i> Issued Certificates</h3>
+                <div id="user-certificates-list" class="table-wrapper">
+                  <!-- User certificate tables injected -->
+                </div>
+              </div>
+
+              <!-- Live Certificate Preview Container -->
+              <div class="glass-card" style="display: flex; flex-direction: column; align-items: center; min-height: 400px; justify-content: center;">
+                <h3 style="margin-bottom:6px; font-size:1.2rem;">Certificate Viewer</h3>
+                <p style="font-size: 12px; color: var(--text-muted); text-align: center; margin-bottom: 24px;">Select an issued certificate from the list to preview it here.</p>
+                
+                <div id="certificate-viewer-render" style="width: 100%;">
+                  <div style="border: 2px dashed var(--border-gray); padding: 40px; text-align: center; border-radius: var(--border-radius-md); color: var(--text-muted);">
+                    <i class="fa-solid fa-award fa-3x" style="margin-bottom: 12px; color:var(--primary-purple);"></i>
+                    <p>No Certificate Selected</p>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+    <!-- Global Footer -->
+    <footer class="footer">
+      <div class="footer-container">
+        <div class="footer-grid">
+          <!-- About Section -->
+          <div class="footer-section">
+            <h3 class="footer-title">About SkillSphere</h3>
+            <p class="footer-text">
+              SkillSphere is a beginner-friendly e-learning platform committed to making education accessible, engaging, and professional. Learn key modern skills online from anywhere, anytime.
+            </p>
+          </div>
+
+          <!-- Social Links Section -->
+          <div class="footer-section">
+            <h3 class="footer-title">Social Links</h3>
+            <ul class="footer-links">
+              <li><a href="https://facebook.com" target="_blank" rel="noopener noreferrer" class="footer-link">🔵 Facebook</a></li>
+              <li><a href="https://twitter.com" target="_blank" rel="noopener noreferrer" class="footer-link">🐦 Twitter (X)</a></li>
+              <li><a href="https://linkedin.com" target="_blank" rel="noopener noreferrer" class="footer-link">💼 LinkedIn</a></li>
+              <li><a href="https://instagram.com" target="_blank" rel="noopener noreferrer" class="footer-link">📸 Instagram</a></li>
+            </ul>
+          </div>
+
+          <!-- Contact Section -->
+          <div class="footer-section">
+            <h3 class="footer-title">Contact Us</h3>
+            <ul class="footer-contact">
+              <li class="footer-contact-item">
+                <span class="contact-icon">📧</span> support@skillsphere.com
+              </li>
+              <li class="footer-contact-item">
+                <span class="contact-icon">📞</span> +1 (555) 019-2834
+              </li>
+              <li class="footer-contact-item">
+                <span class="contact-icon">📍</span> 123 Learning Lane, EdTech City
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Copyright divider -->
+        <div class="footer-bottom">
+          <p class="copyright-text">
+            &copy; <span id="footer-year">2026</span> SkillSphere. All rights reserved.
+          </p>
+        </div>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- ================= MODALS & POPUPS ================= -->
+
+  <!-- Modal: Change Password Triggered by User -->
+  <div id="modal-change-password-user" class="modal-overlay" style="display: none;">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h3>Change Account Password</h3>
+        <button class="modal-close" onclick="document.getElementById('modal-change-password-user').style.display='none'">&times;</button>
+      </div>
+      <form id="form-change-password-user">
+        <div class="form-group">
+          <label for="user-new-password">New Password</label>
+          <input type="password" id="user-new-password" placeholder="Enter new password" required minlength="6">
+        </div>
+        <div class="form-group">
+          <label for="user-confirm-password">Confirm Password</label>
+          <input type="password" id="user-confirm-password" placeholder="Re-enter password" required minlength="6">
+        </div>
+        <div style="display: flex; gap: 12px; margin-top: 24px;">
+          <button type="button" class="btn btn-secondary" style="flex: 1;" onclick="document.getElementById('modal-change-password-user').style.display='none'">Cancel</button>
+          <button type="submit" class="btn btn-primary" style="flex: 1;">Update Password</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Floating Guide Trigger Button -->
+  <button id="btn-guide-trigger" class="guide-trigger-btn">
+    <i class="fa-solid fa-circle-question"></i> dev playbook
+  </button>
+
+  <!-- Dev Guide Drawer -->
+  <div id="guide-drawer" class="guide-drawer">
+    <div class="guide-header">
+      <h3>🚀 Dev Testing Playbook</h3>
+      <button id="btn-guide-close" class="guide-close">&times;</button>
+    </div>
+    <div class="guide-body">
+      <div style="margin-bottom: 16px; padding: 12px; background: var(--secondary-purple); border-radius: var(--border-radius-sm); border: 1px solid var(--accent-purple-light);">
+        <span style="font-size:12px; font-weight:700; color:var(--text-dark); display:block; margin-bottom:6px;"><i class="fa-solid fa-server"></i> API Target Environment:</span>
+        <select id="dev-api-env-select" class="input-control" style="font-size:12px; padding:6px; width:100%; box-sizing:border-box;">
+          <option value="live">Live Render Server (https://brillon-tasks-1.onrender.com)</option>
+          <option value="local">Local Mock Server (http://localhost:5000)</option>
+        </select>
+      </div>
+
+      <div class="guide-tabs">
+        <span class="guide-tab active" data-tab="guide-user">User Flow</span>
+        <span class="guide-tab" data-tab="guide-admin">Admin Tools</span>
+        <span class="guide-tab" data-tab="guide-api">API Spec</span>
+      </div>
+
+      <!-- Tab: Admin Tools -->
+      <div id="tab-content-guide-admin" class="guide-tab-content" style="display:none;">
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:12px;">Create and verify student accounts on the live server (requires admin login first):</p>
+        <div style="display:flex; flex-direction:column; gap:12px;">
+          <div class="guide-step-card">
+            <span class="guide-step-title" style="margin-bottom:8px;">1. Create Student User</span>
+            <input type="text" id="dev-create-name" class="input-control" placeholder="Student Name" value="Test Student" style="font-size:12px; margin-bottom:6px; padding:6px; width:100%; box-sizing:border-box;">
+            <input type="email" id="dev-create-email" class="input-control" placeholder="Student Email" value="student_test@example.com" style="font-size:12px; margin-bottom:8px; padding:6px; width:100%; box-sizing:border-box;">
+            <button class="btn btn-primary btn-sm" id="btn-dev-create-user" style="width:100%;">Create User</button>
+            <div id="dev-create-output" style="font-size:11px; margin-top:8px; font-family:monospace; word-break:break-all; color:var(--primary-purple); white-space:pre-wrap; line-height:1.4;"></div>
+          </div>
+          
+          <div class="guide-step-card">
+            <span class="guide-step-title" style="margin-bottom:8px;">2. Verify Student Email</span>
+            <input type="text" id="dev-verify-token" class="input-control" placeholder="Verification Token" style="font-size:12px; margin-bottom:8px; padding:6px; width:100%; box-sizing:border-box;">
+            <button class="btn btn-primary btn-sm" id="btn-dev-verify-user" style="width:100%;">Verify Email</button>
+            <div id="dev-verify-output" style="font-size:11px; margin-top:8px; font-family:monospace; word-break:break-all; color:var(--primary-purple); white-space:pre-wrap; line-height:1.4;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: User Flow -->
+      <div id="tab-content-guide-user" class="guide-tab-content">
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:16px;">Follow these steps to verify and test the user dashboard:</p>
+        <div style="display:flex; flex-direction:column; gap:16px;">
+          <div class="guide-step-card">
+            <span class="guide-step-number">Step 1</span>
+            <span class="guide-step-title">Get Credentials</span>
+            <span class="guide-step-desc">Log in using the live administrator credentials (which has full student permissions):</span>
+            <div class="guide-code-box">admin@lms.com / adminpassword123</div>
+            <span class="guide-step-desc" style="margin-top:8px;">Or use the **Admin Tools** tab (on the Local Mock environment) to create a new student, retrieve the generated credentials, and log in instantly without email verification!</span>
+          </div>
+          <div class="guide-step-card">
+            <span class="guide-step-number">Step 2</span>
+            <span class="guide-step-title">Browse Courses & Enroll</span>
+            <span class="guide-step-desc">Go to the <strong>Courses</strong> or <strong>Categories</strong> tab on the Navbar, navigate through domains/tracks, select details, and click "Enroll Now" to join!</span>
+          </div>
+          <div class="guide-step-card">
+            <span class="guide-step-number">Step 3</span>
+            <span class="guide-step-title">Watch Videos & Track Progress</span>
+            <span class="guide-step-desc">On your student <strong>Dashboard</strong>, select resume to open the player. Watch tutorials and select "Mark Completed" on sub-modules to update progress.</span>
+          </div>
+          <div class="guide-step-card">
+            <span class="guide-step-number">Step 4</span>
+            <span class="guide-step-title">Complete & Earn Certificate</span>
+            <span class="guide-step-desc">Once progress hits 100%, click "Earn Certificate" in the Course Player header, then download it from the <strong>My Certificates</strong> tab.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab: API Reference -->
+      <div id="tab-content-guide-api" class="guide-tab-content" style="display:none;">
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:16px;">Live Render Backend API (brillon-tasks-1.onrender.com/api/v1):</p>
+        <div style="display:flex; flex-direction:column; gap:12px; font-size:12px;">
+          <div><strong>POST</strong> `/api/v1/user/login`</div>
+          <div><strong>PUT</strong> `/api/v1/user/change-password`</div>
+          <div><strong>GET</strong> `/api/v1/user/verify-email/:token`</div>
+          <div><strong>POST</strong> `/api/v1/enrollments`</div>
+          <div><strong>PUT</strong> `/api/v1/enrollments/:id/progress`</div>
+          <div><strong>POST</strong> `/api/v1/certificates/generate`</div>
+          <div><strong>GET</strong> `/api/v1/certificates/me`</div>
+          <div><strong>GET</strong> `/api/v1/user/events`</div>
+          <div><strong>POST</strong> `/api/v1/user/events/register/:eventId`</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Scripts -->
+  <script src="/api.js"></script>
+  <script src="/state.jsx"></script>
+  <script src="/app.jsx"></script>
+  <script>
+    // Update copyright year dynamically
+    document.getElementById('footer-year').textContent = new Date().getFullYear();
+  </script>
+</body>
+</html>

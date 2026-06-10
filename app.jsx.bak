@@ -1,0 +1,2435 @@
+/**
+ * Vortex LMS Application Controller
+ * Handles view transitions, click events, form actions, and API bindings
+ */
+
+document.addEventListener('DOMContentLoaded', () => {
+  // Shortcut helper to grab DOM nodes with fallback proxy to prevent null-reference runtime exceptions
+  const $ = id => document.getElementById(id) || {
+    addEventListener: () => {},
+    style: {},
+    classList: { add: () => {}, remove: () => {}, contains: () => false },
+    querySelector: () => ({ textContent: '' }),
+    reset: () => {},
+    value: '',
+    placeholder: '',
+    onclick: null,
+    click: () => {},
+    innerHTML: '',
+    textContent: '',
+    outerHTML: ''
+  };
+
+  // --- Initialize Event Listeners & State Subscriptions ---
+  function init() {
+    setupSubscriptions();
+    setupNavigation();
+    setupFormHandlers();
+    setupUIEventHandlers();
+    
+    // Check if there's a verification token in the URL query parameters
+    checkUrlParams();
+    
+    // Initial view rendering
+    renderView(LMS_STATE.activeView);
+    updateUserSidebarCard();
+  }
+
+  // Check URL parameters for auto-triggering actions (like email verification)
+  function checkUrlParams() {
+    const params = new URLSearchParams(window.location.search);
+    let verifyToken = params.get('token') || params.get('verifyToken');
+    
+    // Check path for verification token (e.g. /user/verify-email/TOKEN or /verify-email/TOKEN)
+    const pathParts = window.location.pathname.split('/');
+    const verifyIndex = pathParts.indexOf('verify-email');
+    if (verifyIndex !== -1 && pathParts[verifyIndex + 1]) {
+      verifyToken = pathParts[verifyIndex + 1];
+      // Clean up URL pathname back to /
+      window.history.replaceState({}, document.title, '/');
+    }
+
+    if (verifyToken) {
+      LMS_STATE.setState('activeView', 'verify-email');
+      $('verify-token').value = verifyToken;
+      LMS_STATE.showNotification('Verification token loaded. Click "Verify Email" to complete.', 'info');
+      // Clear URL params if present
+      if (!window.location.pathname.includes('verify-email')) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+      }
+    }
+  }
+
+  // --- State Subscriptions (Reactive UI Updates) ---
+  function setupSubscriptions() {
+    // Watch active view changes
+    LMS_STATE.subscribe('activeView', (newView) => {
+      renderView(newView);
+    });
+
+    // Watch notifications list
+    LMS_STATE.subscribe('notifications', (notes) => {
+      renderNotifications(notes);
+    });
+
+    // Watch user login/logout changes
+    LMS_STATE.subscribe('user', (user) => {
+      updateUserSidebarCard();
+      if (!user) {
+        // Logged out
+        $('app-sidebar').style.display = 'none';
+        $('app-header').style.display = 'none';
+        $('app-main').style.setProperty('grid-column', '1 / -1');
+        $('verify-pending-banner').style.display = 'none';
+      } else {
+        // Logged in
+        $('app-sidebar').style.display = 'flex';
+        $('app-header').style.display = 'flex';
+        $('app-main').style.removeProperty('grid-column');
+        
+        // Show role badge
+        $('header-role-badge').textContent = `Role: ${user.role}`;
+        $('header-role-badge').className = `badge badge-primary`;
+        
+        // Toggle side menus based on role
+        $('user-nav').style.display = 'flex';
+      }
+    });
+
+    // Watch loading state
+    LMS_STATE.subscribe('loading', (isLoading) => {
+      const loader = $('global-loader');
+      if (loader) {
+        loader.style.display = isLoading ? 'flex' : 'none';
+      }
+    });
+  }
+
+  // --- View Router ---
+  function renderView(viewName) {
+    // Hide all sections
+    const sections = [
+      'view-auth', 'view-verify-email', 'view-change-password-force',
+      'view-user-dashboard', 'view-user-courses', 'view-user-course-player', 'view-user-events', 'view-user-certificates'
+    ];
+    
+    sections.forEach(id => {
+      const el = $(id);
+      if (el) el.style.display = 'none';
+    });
+
+    // Remove active class from all sidebar nav items
+    document.querySelectorAll('.nav-item').forEach(item => {
+      item.classList.remove('active');
+    });
+
+    // Update Header title
+    let headerTitle = "Dashboard";
+
+    switch(viewName) {
+      case 'auth':
+        $('view-auth').style.display = 'flex';
+        break;
+      case 'verify-email':
+        $('view-verify-email').style.display = 'flex';
+        break;
+      case 'change-password-force':
+        $('view-change-password-force').style.display = 'flex';
+        break;
+      
+      // User views
+      case 'user-dashboard':
+        headerTitle = "Student Dashboard";
+        $('view-user-dashboard').style.display = 'block';
+        $('nav-user-dash').classList.add('active');
+        loadUserDashboard();
+        break;
+      case 'user-courses':
+        headerTitle = "Knowledge Library";
+        $('view-user-courses').style.display = 'block';
+        $('nav-user-courses').classList.add('active');
+        loadHierarchyRoot();
+        break;
+      case 'user-course-player':
+        headerTitle = "Course Player";
+        $('view-user-course-player').style.display = 'block';
+        $('nav-user-courses').classList.add('active');
+        loadCoursePlayer();
+        break;
+      case 'user-events':
+        headerTitle = "Events Hub";
+        $('view-user-events').style.display = 'block';
+        $('nav-user-events').classList.add('active');
+        loadUserEvents();
+        break;
+      case 'user-certificates':
+        headerTitle = "My Certifications";
+        $('view-user-certificates').style.display = 'block';
+        $('nav-user-certs').classList.add('active');
+        loadUserCertificates();
+        break;
+    }
+
+    $('page-title').textContent = headerTitle;
+  }
+
+  // --- Sidebar Info Badge ---
+  function updateUserSidebarCard() {
+    const user = LMS_STATE.user;
+    if (user) {
+      $('sidebar-user-name').textContent = user.email ? user.email.split('@')[0] : 'User';
+      $('sidebar-user-role').textContent = user.role;
+      $('sidebar-user-avatar').textContent = (user.email ? user.email[0] : 'U').toUpperCase();
+    } else {
+      $('sidebar-user-name').textContent = 'Guest';
+      $('sidebar-user-role').textContent = 'None';
+      $('sidebar-user-avatar').textContent = 'G';
+    }
+  }
+
+  // --- Toast notifications injector ---
+  function renderNotifications(notes) {
+    const container = $('notification-container');
+    container.innerHTML = '';
+    notes.forEach(note => {
+      const toast = document.createElement('div');
+      toast.className = `notification-toast ${note.type}`;
+      toast.innerHTML = `
+        <span>${note.message}</span>
+        <button class="notification-close" data-id="${note.id}">&times;</button>
+      `;
+      container.appendChild(toast);
+    });
+  }
+
+  // --- Navigation Event Bindings ---
+  function setupNavigation() {
+    // Sidebar nav buttons
+    document.querySelectorAll('.nav-item').forEach(item => {
+      item.addEventListener('click', (e) => {
+        const view = item.getAttribute('data-view');
+        if (view) {
+          LMS_STATE.setState('activeView', view);
+        }
+      });
+    });
+
+    $('link-show-verify').addEventListener('click', (e) => {
+      e.preventDefault();
+      LMS_STATE.setState('activeView', 'verify-email');
+    });
+
+    $('btn-cancel-verify').addEventListener('click', () => {
+      LMS_STATE.setState('activeView', 'auth');
+    });
+
+    $('btn-logout').addEventListener('click', () => {
+      LMS_STATE.logout();
+    });
+
+    $('btn-change-password-trigger').addEventListener('click', () => {
+      $('modal-change-password-user').style.display = 'flex';
+    });
+  }
+
+  // --- Form Handlers ---
+  function setupFormHandlers() {
+    // 1. Auth Form: Login
+    $('form-login').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const email = $('login-email').value.trim();
+      const password = $('login-password').value;
+
+      LMS_STATE.setLoading(true);
+      try {
+        const res = await LMS_API.userLogin(email, password);
+        // Standard login logic. Check if first login is true
+        if (res.isFirstLogin) {
+          LMS_STATE.setState('activeView', 'change-password-force');
+          LMS_STATE.showNotification('First-time login! Please set a new password.', 'warning');
+        } else {
+          LMS_STATE.setState('user', { email, role: 'user', token: res.token });
+          LMS_STATE.setState('activeView', 'user-dashboard');
+          LMS_STATE.showNotification('Logged in successfully!', 'success');
+        }
+      } catch (err) {
+        LMS_STATE.showNotification(err.message, 'danger');
+        if (err.message && (err.message.toLowerCase().includes('verify') || err.message.toLowerCase().includes('verification'))) {
+          LMS_STATE.setState('activeView', 'verify-email');
+        }
+      } finally {
+        LMS_STATE.setLoading(false);
+      }
+    });
+
+    // 2. Auth Form: Verification Code
+    $('form-verify-email').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const token = $('verify-token').value.trim();
+      LMS_STATE.setLoading(true);
+      try {
+        await LMS_API.userVerifyEmail(token);
+        LMS_STATE.showNotification('Email verified successfully! You can now log in.', 'success');
+        LMS_STATE.setState('activeView', 'auth');
+        $('login-email').value = '';
+        $('login-password').value = '';
+      } catch (err) {
+        LMS_STATE.showNotification(err.message, 'danger');
+      } finally {
+        LMS_STATE.setLoading(false);
+      }
+    });
+
+    // 3. Auth Form: Force Password Change
+    $('form-force-password').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const newPassword = $('force-new-password').value;
+      const confirmPassword = $('force-confirm-password').value;
+
+      if (newPassword !== confirmPassword) {
+        LMS_STATE.showNotification('Passwords do not match!', 'danger');
+        return;
+      }
+
+      LMS_STATE.setLoading(true);
+      try {
+        // Call API
+        await LMS_API.userChangePassword(newPassword);
+        LMS_STATE.showNotification('Password changed successfully! Please log in with your new password.', 'success');
+        
+        // Clear tokens and return to login screen
+        LMS_STATE.logout();
+      } catch (err) {
+        LMS_STATE.showNotification(err.message, 'danger');
+      } finally {
+        LMS_STATE.setLoading(false);
+      }
+    });
+
+    // 4. Modal Form: Change Password (Header Trigger)
+    $('form-change-password-user').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const newPass = $('user-new-password').value;
+      const confirmPass = $('user-confirm-password').value;
+
+      if (newPass !== confirmPass) {
+        LMS_STATE.showNotification('Passwords do not match!', 'danger');
+        return;
+      }
+
+      LMS_STATE.setLoading(true);
+      try {
+        await LMS_API.userChangePassword(newPass);
+        LMS_STATE.showNotification('Password updated successfully!', 'success');
+        $('modal-change-password-user').style.display = 'none';
+        $('form-change-password-user').reset();
+      } catch (err) {
+        LMS_STATE.showNotification(err.message, 'danger');
+      } finally {
+        LMS_STATE.setLoading(false);
+      }
+    });
+
+  }
+
+  // --- General UI Clicks Helper ---
+  function setupUIEventHandlers() {
+    // Notification close
+    document.addEventListener('click', (e) => {
+      if (e.target.classList.contains('notification-close')) {
+        const id = parseInt(e.target.getAttribute('data-id'), 10);
+        LMS_STATE.notifications = LMS_STATE.notifications.filter(n => n.id !== id);
+        LMS_STATE.publish('notifications', LMS_STATE.notifications);
+      }
+    });
+
+
+
+    // Back button inside player
+    $('btn-player-back').addEventListener('click', () => {
+      LMS_STATE.setState('activeView', 'user-courses');
+    });
+
+    // Dashboard links redirection
+    $('link-dash-browse').addEventListener('click', (e) => {
+      e.preventDefault();
+      LMS_STATE.setState('activeView', 'user-courses');
+    });
+
+    // Playbook Guide Drawer toggles
+    $('btn-guide-trigger').addEventListener('click', () => {
+      $('guide-drawer').classList.add('open');
+    });
+
+    $('btn-guide-close').addEventListener('click', () => {
+      $('guide-drawer').classList.remove('open');
+    });
+
+    // Guide Drawer tabs switcher
+    document.querySelectorAll('.guide-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        // Toggle tab active class
+        document.querySelectorAll('.guide-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+
+        // Show matching content
+        const targetTab = tab.getAttribute('data-tab');
+        document.querySelectorAll('.guide-tab-content').forEach(card => {
+          if (card.id === `tab-content-${targetTab}`) {
+            card.style.display = 'block';
+          } else {
+            card.style.display = 'none';
+          }
+        });
+      });
+    });
+  }
+
+  // ==========================================
+  // ============= USER WORKSPACE =============
+  // ==========================================
+
+  // --- Load Student Dashboard ---
+  async function loadUserDashboard() {
+    try {
+      const enrollments = await LMS_API.getMyEnrollments();
+      const events = await LMS_API.userGetMyEvents();
+      
+      // Update metrics
+      $('user-metric-enrolled').textContent = enrollments.length;
+      $('user-metric-completed').textContent = enrollments.filter(e => e.progress === 100).length;
+      $('user-metric-events').textContent = events.length;
+
+      // Render Enrollments Table
+      const enrollList = $('user-enrollment-list');
+      if (enrollments.length === 0) {
+        enrollList.innerHTML = `<p style="padding: 20px; text-align: center; color: var(--text-dimmed);">You haven't enrolled in any courses yet. <a href="#" id="link-dash-browse2" style="color: var(--color-primary); text-decoration:none;">Browse library</a></p>`;
+        const browseLink = $('link-dash-browse2');
+        if (browseLink) {
+          browseLink.addEventListener('click', (e) => {
+            e.preventDefault();
+            LMS_STATE.setState('activeView', 'user-courses');
+          });
+        }
+      } else {
+        let html = `
+          <table class="lms-table">
+            <thead>
+              <tr>
+                <th>Course Name</th>
+                <th>Instructor</th>
+                <th>Progress</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+        `;
+
+        enrollments.forEach(en => {
+          const course = en.courseId || {};
+          const isComplete = en.progress === 100;
+          html += `
+            <tr>
+              <td style="font-weight:600;">${course.name || 'Unknown Course'}</td>
+              <td>${course.instructor || 'N/A'}</td>
+              <td>
+                <div class="progress-section" style="margin:0; width:140px;">
+                  <div class="progress-track"><div class="progress-bar" style="width: ${en.progress}%"></div></div>
+                  <span class="progress-percentage">${en.progress}%</span>
+                </div>
+              </td>
+              <td><span class="badge badge-${isComplete ? 'success' : 'primary'}">${isComplete ? 'Completed' : 'Learning'}</span></td>
+              <td>
+                <button class="btn btn-secondary btn-sm btn-play-course" data-id="${course._id}" data-enroll-id="${en._id}">
+                  <i class="fa-solid fa-play"></i> ${isComplete ? 'Review' : 'Resume'}
+                </button>
+              </td>
+            </tr>
+          `;
+        });
+        html += `</tbody></table>`;
+        enrollList.innerHTML = html;
+
+        // Bind Play buttons
+        document.querySelectorAll('.btn-play-course').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            const courseId = btn.getAttribute('data-id');
+            const enrollId = btn.getAttribute('data-enroll-id');
+            // Store state
+            LMS_STATE.selectedCourse = { _id: courseId };
+            LMS_STATE.selectedEnrollment = { _id: enrollId };
+            LMS_STATE.setState('activeView', 'user-course-player');
+          });
+        });
+      }
+
+      // Render dashboard registered events card
+      const dashEvents = $('user-dash-events-list');
+      if (events.length === 0) {
+        dashEvents.innerHTML = `<p style="color: var(--text-dimmed); font-size: 13px;">No upcoming registered events.</p>`;
+      } else {
+        dashEvents.innerHTML = events.slice(0, 3).map(ev => `
+          <div style="background: rgba(255,255,255,0.02); padding: 10px 14px; border-radius: var(--radius-sm); border:1px solid var(--glass-border);">
+            <div style="font-weight: 600; font-size:14px;">${ev.title}</div>
+            <div style="font-size:11px; color: var(--text-dimmed); display:flex; justify-content:space-between; margin-top:4px;">
+              <span><i class="fa-solid fa-clock"></i> ${ev.date ? ev.date.split('T')[0] : 'TBD'}</span>
+              <span><i class="fa-solid fa-location-dot"></i> ${ev.location}</span>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      // Render dashboard latest cert
+      const dashCert = $('user-dash-cert-display');
+      try {
+        const certs = await LMS_API.getMyCertificates();
+        if (certs.length === 0) {
+          dashCert.innerHTML = `<p style="color: var(--text-dimmed); font-size: 13px;">Finish courses at 100% to generate certificates.</p>`;
+        } else {
+          const lastCert = certs[certs.length - 1];
+          const course = lastCert.courseId || {};
+          dashCert.innerHTML = `
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <div style="font-weight: 600; font-size:14px; color:var(--color-success);">
+                <i class="fa-solid fa-certificate"></i> ${course.name || 'Course Certificate'}
+              </div>
+              <button class="btn btn-primary btn-sm" id="btn-dash-view-certs" style="width:100%;">
+                View All Certificates
+              </button>
+            </div>
+          `;
+          $('btn-dash-view-certs').addEventListener('click', () => {
+            LMS_STATE.setState('activeView', 'user-certificates');
+          });
+        }
+      } catch (err) {
+        dashCert.innerHTML = `<p style="color: var(--text-dimmed); font-size: 13px;">Error fetching certificates.</p>`;
+      }
+
+    } catch (err) {
+      console.error(err);
+      LMS_STATE.showNotification('Error loading dashboard: ' + err.message, 'danger');
+    }
+  }
+
+  // --- Load Hierarchy Tree (User Browsing Catalog) ---
+  const levelStack = []; // stack tracks node history for breadcrumbs
+
+  async function loadHierarchyRoot() {
+    levelStack.length = 0; // reset
+    levelStack.push({ level: 'departments', name: 'Departments', id: null });
+    updateUserHierarchyCrumbs();
+    
+    $('hierarchy-loader').style.display = 'block';
+    $('hierarchy-items-grid').innerHTML = '';
+
+    try {
+      const depts = await LMS_API.getDepartments();
+      LMS_STATE.cache.departments = depts;
+      renderUserHierarchyCards(depts, 'department');
+    } catch (err) {
+      LMS_STATE.showNotification('Failed to fetch departments: ' + err.message, 'danger');
+    } finally {
+      $('hierarchy-loader').style.display = 'none';
+    }
+  }
+
+  function updateUserHierarchyCrumbs() {
+    const crumbs = $('hierarchy-crumbs');
+    crumbs.innerHTML = levelStack.map((crumb, idx) => {
+      const isLast = idx === levelStack.length - 1;
+      return `<span class="crumb-item" data-index="${idx}" style="${isLast ? 'color: var(--text-main); font-weight:600; pointer-events:none;' : ''}">${crumb.name}</span>`;
+    }).join('<span class="crumb-separator">/</span>');
+
+    // Attach crumb click listeners
+    crumbs.querySelectorAll('.crumb-item').forEach(item => {
+      item.addEventListener('click', () => {
+        const index = parseInt(item.getAttribute('data-index'), 10);
+        // Pop stack back to this level
+        levelStack.splice(index + 1);
+        const activeCrumb = levelStack[levelStack.length - 1];
+        
+        if (activeCrumb.level === 'departments') {
+          loadHierarchyRoot();
+        } else if (activeCrumb.level === 'categories') {
+          navigateUserHierarchy(activeCrumb.id, 'category', activeCrumb.name);
+        } else if (activeCrumb.level === 'domains') {
+          navigateUserHierarchy(activeCrumb.id, 'domain', activeCrumb.name);
+        } else if (activeCrumb.level === 'tracks') {
+          navigateUserHierarchy(activeCrumb.id, 'track', activeCrumb.name);
+        }
+      });
+    });
+  }
+
+  async function navigateUserHierarchy(parentId, targetType, parentName) {
+    $('hierarchy-loader').style.display = 'block';
+    $('hierarchy-items-grid').innerHTML = '';
+    
+    // Add to stack if not already at the end
+    const lastStackItem = levelStack[levelStack.length - 1];
+    if (lastStackItem.id !== parentId) {
+      let pluralLevel = '';
+      if (targetType === 'category') pluralLevel = 'categories';
+      else if (targetType === 'domain') pluralLevel = 'domains';
+      else if (targetType === 'track') pluralLevel = 'tracks';
+      else if (targetType === 'course') pluralLevel = 'courses';
+
+      levelStack.push({ level: pluralLevel, name: parentName, id: parentId });
+    }
+    updateUserHierarchyCrumbs();
+
+    try {
+      if (targetType === 'category') {
+        const cats = await LMS_API.getCategories(parentId);
+        renderUserHierarchyCards(cats, 'category');
+      } else if (targetType === 'domain') {
+        const doms = await LMS_API.getDomains(parentId);
+        renderUserHierarchyCards(doms, 'domain');
+      } else if (targetType === 'track') {
+        const tracks = await LMS_API.getTracks(parentId);
+        renderUserHierarchyCards(tracks, 'track');
+      } else if (targetType === 'course') {
+        const courses = await LMS_API.getCourses(parentId);
+        renderUserHierarchyCourses(courses);
+      }
+    } catch (err) {
+      LMS_STATE.showNotification('Error loading elements: ' + err.message, 'danger');
+    } finally {
+      $('hierarchy-loader').style.display = 'none';
+    }
+  }
+
+  function renderUserHierarchyCards(items, type) {
+    const grid = $('hierarchy-items-grid');
+    if (items.length === 0) {
+      grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding: 40px; color: var(--text-dimmed);">No ${type}s found in this branch.</div>`;
+      return;
+    }
+
+    grid.innerHTML = items.map(it => `
+      <div class="glass-card node-card user-node-btn" data-id="${it._id}" data-name="${it.name}" data-type="${type}">
+        <div class="card-type">${type}</div>
+        <h3 style="margin-bottom:8px;">${it.name}</h3>
+        <p style="font-size:13px; color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis;">
+          ${it.description || 'No description provided.'}
+        </p>
+      </div>
+    `).join('');
+
+    // Bind clicks
+    grid.querySelectorAll('.user-node-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        const name = btn.getAttribute('data-name');
+        const currentType = btn.getAttribute('data-type');
+        
+        let nextType = 'category';
+        if (currentType === 'category') nextType = 'domain';
+        else if (currentType === 'domain') nextType = 'track';
+        else if (currentType === 'track') nextType = 'course';
+
+        navigateUserHierarchy(id, nextType, name);
+      });
+    });
+  }
+
+  async function renderUserHierarchyCourses(courses) {
+    const grid = $('hierarchy-items-grid');
+    if (courses.length === 0) {
+      grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding: 40px; color: var(--text-dimmed);">No courses found in this track.</div>`;
+      return;
+    }
+
+    // Load active enrollments to show matching buttons
+    let enrollMap = {};
+    try {
+      const enrollments = await LMS_API.getMyEnrollments();
+      enrollments.forEach(en => {
+        const cid = typeof en.courseId === 'string' ? en.courseId : en.courseId._id;
+        enrollMap[cid] = en;
+      });
+    } catch(e) {}
+
+    grid.innerHTML = courses.map(c => {
+      const enrollment = enrollMap[c._id];
+      let btnHtml = '';
+      if (enrollment) {
+        btnHtml = `
+          <button class="btn btn-secondary btn-sm user-btn-open-player" data-id="${c._id}" data-enroll-id="${enrollment._id}" style="width:100%;">
+            <i class="fa-solid fa-play"></i> Open Player (${enrollment.progress}%)
+          </button>
+        `;
+      } else {
+        btnHtml = `
+          <button class="btn btn-primary btn-sm user-btn-enroll" data-id="${c._id}" style="width:100%;">
+            <i class="fa-solid fa-plus"></i> Enroll in Course
+          </button>
+        `;
+      }
+
+      return `
+        <div class="glass-card" style="display:flex; flex-direction:column; justify-content:space-between; min-height: 240px;">
+          <div>
+            <div style="font-size:11px; font-weight:600; color: var(--color-success); text-transform:uppercase; margin-bottom:6px;">Course</div>
+            <h3 style="margin-bottom:8px; line-height: 1.3;">${c.name}</h3>
+            <p style="font-size:13px; color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; margin-bottom:12px;">
+              ${c.description}
+            </p>
+            <div style="font-size:12px; color: var(--text-dimmed); display:flex; flex-direction:column; gap:4px; margin-bottom:18px;">
+              <span><i class="fa-solid fa-user-tie"></i> Instructor: <strong>${c.instructor}</strong></span>
+              <span><i class="fa-solid fa-clock"></i> Duration: <strong>${c.duration}</strong></span>
+            </div>
+          </div>
+          <div>
+            ${btnHtml}
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    // Bind enroll click
+    grid.querySelectorAll('.user-btn-enroll').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-id');
+        LMS_STATE.setLoading(true);
+        try {
+          const res = await LMS_API.enrollInCourse(id);
+          LMS_STATE.showNotification('Enrolled successfully!', 'success');
+          // Reload page to update player buttons
+          renderUserHierarchyCourses(courses);
+        } catch(err) {
+          LMS_STATE.showNotification('Enrollment failed: ' + err.message, 'danger');
+        } finally {
+          LMS_STATE.setLoading(false);
+        }
+      });
+    });
+
+    // Bind open player click
+    grid.querySelectorAll('.user-btn-open-player').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const courseId = btn.getAttribute('data-id');
+        const enrollId = btn.getAttribute('data-enroll-id');
+        LMS_STATE.selectedCourse = { _id: courseId };
+        LMS_STATE.selectedEnrollment = { _id: enrollId };
+        LMS_STATE.setState('activeView', 'user-course-player');
+      });
+    });
+  }
+
+  // --- Course Player Logic ---
+  let currentActiveSyllabusItem = null;
+
+  async function loadCoursePlayer() {
+    const courseId = LMS_STATE.selectedCourse._id;
+    const enrollId = LMS_STATE.selectedEnrollment._id;
+
+    $('player-course-name').textContent = "Loading Course...";
+    $('player-syllabus-list').innerHTML = '';
+    
+    // Default video placeholder screen
+    $('player-content-viewer').innerHTML = `
+      <div class="video-placeholder">
+        <div class="video-placeholder-icon"><i class="fa-solid fa-circle-notch fa-spin"></i></div>
+        <h3>Loading Syllabus...</h3>
+      </div>
+    `;
+
+    try {
+      // 1. Get Course details by hitting state or hierarchy caches. We can query module list directly.
+      const modules = await LMS_API.getModules(courseId);
+      
+      // Get enrollment progress details
+      const enrollments = await LMS_API.getMyEnrollments();
+      const activeEnrollment = enrollments.find(e => e._id === enrollId);
+      
+      if (!activeEnrollment) {
+        LMS_STATE.showNotification("Enrollment data not found.", "danger");
+        LMS_STATE.setState('activeView', 'user-courses');
+        return;
+      }
+      
+      // Update completion details
+      LMS_STATE.selectedEnrollment = activeEnrollment;
+      const progress = activeEnrollment.progress || 0;
+      $('player-course-progressbar').style.width = `${progress}%`;
+      $('player-course-progress-text').textContent = `${progress}%`;
+      
+      // Display title (Let's query modules first to fetch course metadata from it if available, or fetch it)
+      if (modules.length > 0 && modules[0].courseId) {
+        $('player-course-name').textContent = modules[0].courseId.name || 'Course Player';
+      }
+
+      // Render player header buttons: Cancel enrollment / Generate Certificate
+      const actionsDiv = $('player-action-btns');
+      actionsDiv.innerHTML = '';
+      
+      const cancelBtn = document.createElement('button');
+      cancelBtn.className = 'btn btn-secondary btn-sm';
+      cancelBtn.innerHTML = '<i class="fa-solid fa-ban"></i> Cancel Course';
+      cancelBtn.addEventListener('click', async () => {
+        if(confirm("Are you sure you want to cancel this course enrollment? Your progress will be lost.")) {
+          try {
+            await LMS_API.cancelEnrollment(enrollId);
+            LMS_STATE.showNotification('Enrollment cancelled.', 'info');
+            LMS_STATE.setState('activeView', 'user-dashboard');
+          } catch(e) {
+            LMS_STATE.showNotification(e.message, 'danger');
+          }
+        }
+      });
+      actionsDiv.appendChild(cancelBtn);
+
+      if (progress === 100) {
+        const certBtn = document.createElement('button');
+        certBtn.className = 'btn btn-success btn-sm';
+        certBtn.innerHTML = '<i class="fa-solid fa-graduation-cap"></i> Earn Certificate';
+        certBtn.addEventListener('click', async () => {
+          LMS_STATE.setLoading(true);
+          try {
+            await LMS_API.generateCertificate(courseId);
+            LMS_STATE.showNotification('Certificate generated successfully!', 'success');
+            LMS_STATE.setState('activeView', 'user-certificates');
+          } catch (e) {
+            LMS_STATE.showNotification(e.message, 'danger');
+          } finally {
+            LMS_STATE.setLoading(false);
+          }
+        });
+        actionsDiv.appendChild(certBtn);
+      }
+
+      // 2. Load and build syllabus hierarchy panel
+      const syllabusList = $('player-syllabus-list');
+      if (modules.length === 0) {
+        syllabusList.innerHTML = `<p style="color:var(--text-dimmed); text-align:center; padding: 20px;">No modules loaded yet.</p>`;
+        return;
+      }
+
+      // Sort modules by order
+      modules.sort((a,b) => (a.order || 0) - (b.order || 0));
+
+      for (let i = 0; i < modules.length; i++) {
+        const m = modules[i];
+        
+        // Create module container card
+        const section = document.createElement('div');
+        section.className = 'module-section';
+        
+        const mHeader = document.createElement('div');
+        mHeader.className = 'module-header';
+        mHeader.innerHTML = `
+          <span>${m.name}</span>
+          <i class="fa-solid fa-chevron-down" style="font-size: 11px;"></i>
+        `;
+        section.appendChild(mHeader);
+
+        const smListDiv = document.createElement('div');
+        smListDiv.className = 'submodule-list';
+        section.appendChild(smListDiv);
+        
+        syllabusList.appendChild(section);
+
+        // Fetch submodules asynchronously
+        try {
+          const subModules = await LMS_API.getSubModules(m._id);
+          subModules.sort((a,b) => (a.order || 0) - (b.order || 0));
+
+          if (subModules.length === 0) {
+            smListDiv.innerHTML = `<div style="font-size:11px; color:var(--text-dimmed); padding:6px;">No items inside.</div>`;
+          } else {
+            subModules.forEach(sm => {
+              // Check completion status from activeEnrollment completedSubModules array
+              const isCompleted = activeEnrollment.completedSubModules && activeEnrollment.completedSubModules.includes(sm._id);
+
+              const item = document.createElement('div');
+              item.className = 'submodule-item';
+              item.setAttribute('data-id', sm._id);
+              item.innerHTML = `
+                <span>${sm.name}</span>
+                <i class="${isCompleted ? 'fa-solid fa-circle-check' : 'fa-regular fa-circle'}" style="color: ${isCompleted ? 'var(--color-success)' : 'var(--text-dimmed)'}"></i>
+              `;
+              
+              item.addEventListener('click', (e) => {
+                // Remove active class from all items
+                document.querySelectorAll('.submodule-item').forEach(el => el.classList.remove('active'));
+                item.classList.add('active');
+                
+                loadSyllabusItemContent(sm, isCompleted);
+              });
+              smListDiv.appendChild(item);
+            });
+          }
+        } catch(e) {
+          smListDiv.innerHTML = `<div style="font-size:11px; color:var(--color-danger); padding:6px;">Failed loading submodules.</div>`;
+        }
+
+        // Toggle dropdown logic
+        mHeader.addEventListener('click', () => {
+          const isCollapsed = smListDiv.style.display === 'none';
+          smListDiv.style.display = isCollapsed ? 'flex' : 'none';
+          mHeader.querySelector('i').className = isCollapsed ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-right';
+        });
+      }
+
+    } catch (err) {
+      LMS_STATE.showNotification('Error initializing player: ' + err.message, 'danger');
+    }
+  }
+
+  // Load selected sub-module video content & assignments
+  async function loadSyllabusItemContent(submodule, isCompleted) {
+    currentActiveSyllabusItem = submodule;
+    const viewDiv = $('player-content-viewer');
+
+    $('player-content-title').textContent = submodule.name;
+    $('player-content-subtitle').textContent = `Sub-module item`;
+    $('player-content-desc').textContent = `Select completion toggle below when you complete this unit. Check video and complete assignments inside.`;
+
+    // Render checkbox/toggle button
+    const toggleDiv = $('player-completion-toggle-container');
+    toggleDiv.innerHTML = '';
+
+    const compBtn = document.createElement('button');
+    compBtn.className = `btn btn-sm ${isCompleted ? 'btn-success' : 'btn-primary'}`;
+    compBtn.innerHTML = isCompleted ? '<i class="fa-solid fa-circle-check"></i> Completed' : '<i class="fa-regular fa-circle"></i> Mark Completed';
+    
+    // Disable click if already completed (API requires updating to recalculate progress)
+    if (isCompleted) {
+      compBtn.style.opacity = '0.7';
+      compBtn.style.cursor = 'default';
+    } else {
+      compBtn.addEventListener('click', async () => {
+        LMS_STATE.setLoading(true);
+        try {
+          const res = await LMS_API.updateEnrollmentProgress(LMS_STATE.selectedEnrollment._id, submodule._id);
+          LMS_STATE.showNotification('Progress saved!', 'success');
+          // Reload Player to fetch fresh progress percentage & recreate tree
+          await loadCoursePlayer();
+          
+          // Re-load submodule view as completed
+          loadSyllabusItemContent(submodule, true);
+        } catch(err) {
+          LMS_STATE.showNotification('Failed updating progress: ' + err.message, 'danger');
+        } finally {
+          LMS_STATE.setLoading(false);
+        }
+      });
+    }
+    toggleDiv.appendChild(compBtn);
+
+    // Fetch video details
+    viewDiv.innerHTML = `
+      <div class="video-placeholder">
+        <i class="fa-solid fa-circle-notch fa-spin fa-2x" style="color:var(--color-primary);"></i>
+        <p>Loading course content...</p>
+      </div>
+    `;
+
+    try {
+      const videos = await LMS_API.getVideos(submodule._id);
+      if (videos.length > 0) {
+        const activeVideo = videos[0]; // load first video
+        
+        // Ensure YouTube URLs are properly formatted for iframe embeds
+        let videoUrl = activeVideo.videoUrl;
+        if (videoUrl.includes('youtube.com/watch?v=')) {
+          const videoId = videoUrl.split('v=')[1].split('&')[0];
+          videoUrl = `https://www.youtube.com/embed/${videoId}`;
+        } else if (videoUrl.includes('youtu.be/')) {
+          const videoId = videoUrl.split('youtu.be/')[1].split('?')[0];
+          videoUrl = `https://www.youtube.com/embed/${videoId}`;
+        }
+
+        viewDiv.innerHTML = `
+          <iframe class="video-player-frame" src="${videoUrl}" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+        `;
+        $('player-content-subtitle').innerHTML = `<i class="fa-solid fa-video"></i> Video: <strong>${activeVideo.title}</strong> (${activeVideo.duration || 'N/A'})`;
+      } else {
+        viewDiv.innerHTML = `
+          <div class="video-placeholder">
+            <div class="video-placeholder-icon"><i class="fa-solid fa-file-lines"></i></div>
+            <h3>Reading Module: ${submodule.name}</h3>
+            <p>Read the details and complete assignments below to complete this submodule.</p>
+          </div>
+        `;
+      }
+    } catch(e) {
+      viewDiv.innerHTML = `
+        <div class="video-placeholder">
+          <div class="video-placeholder-icon"><i class="fa-solid fa-circle-exclamation" style="color:var(--color-danger);"></i></div>
+          <h3>Failed loading media</h3>
+          <p>${e.message}</p>
+        </div>
+      `;
+    }
+
+    // Fetch assignments for this submodule (which belong to the parent module)
+    const assDiv = $('player-assignments-panel');
+    const assList = $('player-assignments-list');
+    
+    assDiv.style.display = 'none';
+    assList.innerHTML = '';
+
+    try {
+      const assignments = await LMS_API.getAssignments(submodule.moduleId);
+      if (assignments.length > 0) {
+        assDiv.style.display = 'block';
+        assList.innerHTML = assignments.map(as => `
+          <div class="assignment-submission-card">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <h5 style="margin:0; font-size:14px; font-weight:600;">${as.title}</h5>
+              <span class="badge badge-primary">Max Marks: ${as.maxMarks || 100}</span>
+            </div>
+            <p style="font-size:13px; color: var(--text-muted); margin: 6px 0 12px;">${as.description}</p>
+            <div style="display:flex; gap:12px;">
+              <input type="text" class="input-control" placeholder="Paste your assignment solution link..." style="font-size:12px; padding:6px 12px;">
+              <button class="btn btn-secondary btn-sm btn-submit-assignment">Submit</button>
+            </div>
+          </div>
+        `).join('');
+
+        // Mock assignment submit click
+        assList.querySelectorAll('.btn-submit-assignment').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const input = btn.previousElementSibling;
+            if(!input.value.trim()) {
+              LMS_STATE.showNotification('Please enter a submission link.', 'warning');
+              return;
+            }
+            LMS_STATE.showNotification('Assignment submitted successfully! (Simulated)', 'success');
+            input.value = '';
+          });
+        });
+      }
+    } catch(err) {
+      console.warn("Could not retrieve assignments:", err);
+    }
+  }
+
+  // --- Load User Events Portal ---
+  async function loadUserEvents() {
+    $('user-events-available-list').innerHTML = `<p style="color:var(--text-dimmed); text-align:center;">Fetching events...</p>`;
+    $('user-events-registered-list').innerHTML = `<p style="color:var(--text-dimmed); text-align:center;">Loading registered events...</p>`;
+
+    try {
+      const allEvents = await LMS_API.userGetEvents();
+      const myEvents = await LMS_API.userGetMyEvents();
+
+      // Hash registered IDs
+      const myIds = new Set(myEvents.map(e => e._id));
+
+      // 1. Render Registered
+      const registeredDiv = $('user-events-registered-list');
+      if (myEvents.length === 0) {
+        registeredDiv.innerHTML = `<p style="color:var(--text-dimmed); font-size:13px; text-align:center; padding:20px;">You are not registered for any events.</p>`;
+      } else {
+        registeredDiv.innerHTML = myEvents.map(ev => `
+          <div style="background: rgba(16, 185, 129, 0.04); border: 1px solid rgba(16, 185, 129, 0.2); padding: 14px; border-radius: var(--radius-sm);">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+              <h4 style="margin:0; font-size:14px; font-weight:600;">${ev.title}</h4>
+              <span class="badge badge-success">Registered</span>
+            </div>
+            <p style="font-size:13px; color:var(--text-muted); margin-bottom:8px;">${ev.description}</p>
+            <div style="font-size:11px; color: var(--text-dimmed); display:flex; justify-content:space-between;">
+              <span><i class="fa-solid fa-calendar"></i> ${ev.date ? ev.date.split('T')[0] : 'N/A'}</span>
+              <span><i class="fa-solid fa-location-dot"></i> ${ev.location}</span>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      // 2. Render Available
+      const availableDiv = $('user-events-available-list');
+      if (allEvents.length === 0) {
+        availableDiv.innerHTML = `<p style="color:var(--text-dimmed); font-size:13px; text-align:center; padding:20px;">No public events available.</p>`;
+      } else {
+        availableDiv.innerHTML = allEvents.map(ev => {
+          const isRegistered = myIds.has(ev._id);
+          const btnHtml = isRegistered 
+            ? `<button class="btn btn-success btn-sm" style="opacity:0.7; pointer-events:none;"><i class="fa-solid fa-check"></i> Registered</button>`
+            : `<button class="btn btn-primary btn-sm btn-reg-event" data-id="${ev._id}"><i class="fa-solid fa-ticket"></i> Register</button>`;
+
+          return `
+            <div class="glass-card" style="display:flex; justify-content:space-between; align-items:center;">
+              <div>
+                <h4 style="margin-bottom:4px;">${ev.title}</h4>
+                <p style="font-size:13px; color:var(--text-muted); margin-bottom:8px; max-width:500px;">${ev.description}</p>
+                <div style="font-size:11px; color: var(--text-dimmed); display:flex; gap:16px;">
+                  <span><i class="fa-solid fa-calendar"></i> Date: <strong>${ev.date ? ev.date.split('T')[0] : 'N/A'}</strong></span>
+                  <span><i class="fa-solid fa-location-dot"></i> Location: <strong>${ev.location}</strong></span>
+                </div>
+              </div>
+              <div>
+                ${btnHtml}
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        // Bind register buttons
+        availableDiv.querySelectorAll('.btn-reg-event').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const id = btn.getAttribute('data-id');
+            LMS_STATE.setLoading(true);
+            try {
+              await LMS_API.userRegisterEvent(id);
+              LMS_STATE.showNotification('Registered for event successfully!', 'success');
+              loadUserEvents();
+            } catch(e) {
+              LMS_STATE.showNotification('Registration failed: ' + e.message, 'danger');
+            } finally {
+              LMS_STATE.setLoading(false);
+            }
+          });
+        });
+      }
+
+    } catch (err) {
+      LMS_STATE.showNotification('Error loading events: ' + err.message, 'danger');
+    }
+  }
+
+  // --- Load User Certificates Portal ---
+  async function loadUserCertificates() {
+    const listWrapper = $('user-certificates-list');
+    listWrapper.innerHTML = `<p style="color:var(--text-dimmed); text-align:center; padding:20px;">Loading certificates...</p>`;
+    $('certificate-viewer-render').innerHTML = `
+      <div style="border: 2px dashed var(--glass-border); padding: 40px; text-align: center; border-radius: var(--radius-sm); color: var(--text-dimmed);">
+        <i class="fa-solid fa-award fa-3x" style="margin-bottom: 12px;"></i>
+        <p>Select a certificate from the list to preview it</p>
+      </div>
+    `;
+
+    try {
+      const certs = await LMS_API.getMyCertificates();
+      if (certs.length === 0) {
+        listWrapper.innerHTML = `<p style="color:var(--text-dimmed); font-size:13px; text-align:center; padding:20px;">You haven't earned any certificates yet. Complete a course to 100% to generate one!</p>`;
+      } else {
+        let html = `
+          <table class="lms-table">
+            <thead>
+              <tr>
+                <th>Course Name</th>
+                <th>Issued Date</th>
+                <th>Certificate ID</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+        `;
+
+        certs.forEach((cert, idx) => {
+          const course = cert.courseId || {};
+          const date = cert.createdAt ? cert.createdAt.split('T')[0] : 'N/A';
+          html += `
+            <tr>
+              <td style="font-weight:600;">${course.name || 'LMS Course'}</td>
+              <td>${date}</td>
+              <td style="font-family:monospace; font-size:12px; color:var(--text-dimmed);">${cert._id}</td>
+              <td>
+                <button class="btn btn-secondary btn-sm btn-view-cert" data-idx="${idx}">
+                  <i class="fa-solid fa-eye"></i> View
+                </button>
+              </td>
+            </tr>
+          `;
+        });
+        html += `</tbody></table>`;
+        listWrapper.innerHTML = html;
+
+        // Bind view actions
+        listWrapper.querySelectorAll('.btn-view-cert').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const idx = parseInt(btn.getAttribute('data-idx'), 10);
+            renderCertificatePreview(certs[idx]);
+          });
+        });
+      }
+    } catch(err) {
+      listWrapper.innerHTML = `<p style="color:var(--color-danger); text-align:center; padding:20px;">Failed to fetch certificates: ${err.message}</p>`;
+    }
+  }
+
+  // Draw premium HTML certificate inside viewer panel
+  function renderCertificatePreview(cert) {
+    const course = cert.courseId || {};
+    const recipient = LMS_STATE.user.email.split('@')[0].toUpperCase();
+    const date = cert.createdAt ? cert.createdAt.split('T')[0] : new Date().toLocaleDateString();
+    
+    $('certificate-viewer-render').innerHTML = `
+      <div class="certificate-preview-card" id="printable-certificate">
+        <div class="cert-subtitle">Certificate of Achievement</div>
+        <div class="cert-title">VORTEX LEARNING LMS</div>
+        <div>is proudly presented to</div>
+        <div class="cert-recipient">${recipient}</div>
+        <div>for successfully completing the course</div>
+        <div class="cert-course">${course.name || 'Course Name'}</div>
+        <div style="font-size:13px; color:#718096; max-width:400px;">
+          Demonstrating proficiency in curriculum topics, modules review, and practical assessments.
+        </div>
+        
+        <div class="cert-footer">
+          <div class="cert-meta">
+            <div>DATE: <strong>${date}</strong></div>
+            <div>VERIFICATION ID: <span style="font-family:monospace;">${cert._id}</span></div>
+          </div>
+          <div class="cert-signature">
+            <span>Vortex Admin</span>
+            <div class="cert-sig-line"></div>
+          </div>
+        </div>
+      </div>
+      <div style="text-align: center; margin-top: 16px;">
+        <button class="btn btn-primary btn-sm" id="btn-print-cert">
+          <i class="fa-solid fa-print"></i> Print / Save PDF
+        </button>
+      </div>
+    `;
+
+    $('btn-print-cert').addEventListener('click', () => {
+      const printContents = $('printable-certificate').outerHTML;
+      const originalContents = document.body.innerHTML;
+
+      // Basic print window popup for client printing
+      const printWindow = window.open('', '', 'height=600,width=800');
+      printWindow.document.write('<html><head><title>Print Certificate</title>');
+      printWindow.document.write('<style>');
+      printWindow.document.write(`
+        body { font-family: sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; background-color:#fff;}
+        .certificate-preview-card {
+          width: 750px; aspect-ratio: 1.414 / 1; background: #fff; color: #1a1a1a;
+          border: 15px solid #2d3748; padding: 40px; text-align: center; box-sizing: border-box;
+          display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+        }
+        .cert-title { font-size: 32px; font-weight: 800; text-transform: uppercase; border-bottom: 2px solid #4a5568; padding-bottom: 10px; width: 80%; margin:0 auto;}
+        .cert-subtitle { font-size: 14px; color: #718096; text-transform: uppercase; margin-bottom:10px;}
+        .cert-recipient { font-size: 26px; font-weight: 700; color: #2b6cb0; margin: 15px 0; font-style: italic; }
+        .cert-course { font-size: 22px; font-weight: 600; color: #2d3748; margin-bottom:15px; }
+        .cert-footer { width: 100%; display: flex; justify-content: space-between; align-items: flex-end; border-top: 1px solid #e2e8f0; padding-top: 20px; text-align:left;}
+        .cert-meta { font-size: 11px; color: #718096; }
+        .cert-signature { text-align: right; font-size: 12px; font-weight: 600; color: #4a5568; }
+        .cert-sig-line { border-top: 1px solid #718096; width: 120px; margin-top: 5px; }
+      `);
+      printWindow.document.write('</style></head><body>');
+      printWindow.document.write(printContents);
+      printWindow.document.write('</body></html>');
+      printWindow.document.close();
+      printWindow.print();
+    });
+  }
+
+  // ==========================================
+  // ============= ADMIN WORKSPACE =============
+  // ==========================================
+
+  // --- Load Admin Dashboard statistics ---
+  async function loadAdminDashboard() {
+    try {
+      const users = await LMS_API.adminGetUsers();
+      const depts = await LMS_API.getDepartments();
+      const regs = await LMS_API.adminGetEventRegistrations();
+      
+      // We also need all events to count them
+      let eventCount = 0;
+      try {
+        const events = await LMS_API.userGetEvents();
+        eventCount = events.length;
+      } catch(e) {}
+
+      // Update counters
+      $('admin-metric-users').textContent = users.length;
+      $('admin-metric-departments').textContent = depts.length;
+      $('admin-metric-events').textContent = eventCount;
+
+      // Render event registrations table
+      const regTable = $('admin-event-registrations-table');
+      if (regs.length === 0) {
+        regTable.innerHTML = `<p style="padding: 20px; text-align: center; color: var(--text-dimmed);">No event registrations recorded yet.</p>`;
+      } else {
+        let html = `
+          <table class="lms-table">
+            <thead>
+              <tr>
+                <th>Attendee Email</th>
+                <th>Event Name</th>
+                <th>Registered Date</th>
+              </tr>
+            </thead>
+            <tbody>
+        `;
+        
+        // Show first 5 registrations
+        regs.slice(0, 5).forEach(r => {
+          const userObj = r.userId || {};
+          const eventObj = r.eventId || {};
+          const date = r.createdAt ? r.createdAt.split('T')[0] : 'N/A';
+          html += `
+            <tr>
+              <td>${userObj.email || 'N/A'}</td>
+              <td style="font-weight:600;">${eventObj.title || 'N/A'}</td>
+              <td>${date}</td>
+            </tr>
+          `;
+        });
+        html += `</tbody></table>`;
+        regTable.innerHTML = html;
+      }
+
+    } catch (err) {
+      console.error(err);
+      LMS_STATE.showNotification('Error loading dashboard: ' + err.message, 'danger');
+    }
+  }
+
+  // --- Load Admin Users List ---
+  async function loadAdminUsers() {
+    const listWrapper = $('admin-users-list-wrapper');
+    listWrapper.innerHTML = `<p style="padding:20px; text-align:center; color:var(--text-dimmed);">Fetching users directory...</p>`;
+
+    try {
+      const users = await LMS_API.adminGetUsers();
+      if (users.length === 0) {
+        listWrapper.innerHTML = `<p style="padding:20px; text-align:center; color:var(--text-dimmed);">No registered users found.</p>`;
+      } else {
+        let html = `
+          <table class="lms-table">
+            <thead>
+              <tr>
+                <th>Full Name</th>
+                <th>Email Address</th>
+                <th>Account Status</th>
+                <th>First Login?</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+        `;
+
+        users.forEach(u => {
+          const name = u.name || 'Guest User';
+          const isVerified = u.isVerified;
+          const isFirstLogin = u.isFirstLogin;
+          const hasToken = u.verificationToken;
+          
+          let actionHtml = '';
+          if (!isVerified && hasToken) {
+            actionHtml = `
+              <button class="btn btn-secondary btn-sm btn-copy-verification-link" 
+                      data-link="${window.location.origin}/user/verify-email/${u.verificationToken}" 
+                      title="Copy Verification Link">
+                <i class="fa-solid fa-copy"></i> Link
+              </button>
+            `;
+          } else {
+            actionHtml = '<span style="color:var(--text-muted); font-size:12px;">None</span>';
+          }
+
+          html += `
+            <tr>
+              <td style="font-weight:600;">${name}</td>
+              <td>${u.email}</td>
+              <td>
+                <span class="badge badge-${isVerified ? 'success' : 'warning'}">
+                  ${isVerified ? 'Active (Verified)' : 'Pending Verification'}
+                </span>
+              </td>
+              <td>
+                <span class="badge badge-${isFirstLogin ? 'danger' : 'primary'}">
+                  ${isFirstLogin ? 'Yes (Pending PW Change)' : 'No (PW Saved)'}
+                </span>
+              </td>
+              <td>${actionHtml}</td>
+            </tr>
+          `;
+        });
+        html += `</tbody></table>`;
+        listWrapper.innerHTML = html;
+
+        // Bind Copy Link buttons
+        listWrapper.querySelectorAll('.btn-copy-verification-link').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            const link = btn.getAttribute('data-link');
+            navigator.clipboard.writeText(link).then(() => {
+              LMS_STATE.showNotification('Verification link copied to clipboard!', 'success');
+            }).catch(err => {
+              // fallback if clipboard fails
+              LMS_STATE.showNotification('Link: ' + link, 'info');
+            });
+          });
+        });
+      }
+    } catch(err) {
+      listWrapper.innerHTML = `<p style="color:var(--color-danger); padding:20px; text-align:center;">Failed to load users: ${err.message}</p>`;
+    }
+  }
+
+  // --- Load Admin Hierarchy Panel ---
+  const adminLevelStack = []; // stores paths like levelStack
+
+  async function loadAdminHierarchyRoot() {
+    adminLevelStack.length = 0;
+    adminLevelStack.push({ level: 'departments', name: 'Catalog', id: null });
+    
+    // Hide details panel
+    $('admin-hierarchy-inspector').style.display = 'none';
+
+    // Show/Hide top action headers
+    $('btn-admin-add-cat').style.display = 'none';
+    $('btn-admin-add-dom').style.display = 'none';
+    $('btn-admin-add-track').style.display = 'none';
+    $('btn-admin-add-course').style.display = 'none';
+    $('btn-admin-add-module').style.display = 'none';
+    $('btn-admin-add-submodule').style.display = 'none';
+    $('btn-admin-add-assignment').style.display = 'none';
+    $('btn-admin-add-video').style.display = 'none';
+    $('btn-admin-add-dept').style.display = 'inline-flex';
+
+    // Set buttons click
+    $('btn-admin-add-dept').onclick = () => openAddHierarchyModal('department');
+
+    updateAdminHierarchyCrumbs();
+    renderAdminHierarchyGrid();
+  }
+
+  function updateAdminHierarchyCrumbs() {
+    const crumbs = $('admin-hierarchy-crumbs');
+    crumbs.innerHTML = adminLevelStack.map((crumb, idx) => {
+      const isLast = idx === adminLevelStack.length - 1;
+      return `<span class="crumb-item" data-index="${idx}" style="${isLast ? 'color: var(--text-main); font-weight:600; pointer-events:none;' : ''}">${crumb.name}</span>`;
+    }).join('<span class="crumb-separator">/</span>');
+
+    crumbs.querySelectorAll('.crumb-item').forEach(item => {
+      item.addEventListener('click', () => {
+        const index = parseInt(item.getAttribute('data-index'), 10);
+        adminLevelStack.splice(index + 1);
+        const activeCrumb = adminLevelStack[adminLevelStack.length - 1];
+
+        // Hide detail inspector
+        $('admin-hierarchy-inspector').style.display = 'none';
+        
+        // Dynamic action buttons toggles
+        $('btn-admin-add-dept').style.display = activeCrumb.level === 'departments' ? 'inline-flex' : 'none';
+        $('btn-admin-add-cat').style.display = activeCrumb.level === 'categories' ? 'inline-flex' : 'none';
+        $('btn-admin-add-dom').style.display = activeCrumb.level === 'domains' ? 'inline-flex' : 'none';
+        $('btn-admin-add-track').style.display = activeCrumb.level === 'tracks' ? 'inline-flex' : 'none';
+        $('btn-admin-add-course').style.display = activeCrumb.level === 'courses' ? 'inline-flex' : 'none';
+        $('btn-admin-add-module').style.display = activeCrumb.level === 'modules' ? 'inline-flex' : 'none';
+        $('btn-admin-add-submodule').style.display = activeCrumb.level === 'submodules' ? 'inline-flex' : 'none';
+        $('btn-admin-add-assignment').style.display = activeCrumb.level === 'submodules' ? 'inline-flex' : 'none';
+        $('btn-admin-add-video').style.display = activeCrumb.level === 'videos' ? 'inline-flex' : 'none';
+
+        if (activeCrumb.level === 'departments') {
+          LMS_STATE.selectedHierarchy.departmentId = null;
+          LMS_STATE.selectedHierarchy.categoryId = null;
+          LMS_STATE.selectedHierarchy.domainId = null;
+          LMS_STATE.selectedHierarchy.trackId = null;
+          LMS_STATE.selectedHierarchy.courseId = null;
+          LMS_STATE.selectedHierarchy.moduleId = null;
+          LMS_STATE.selectedHierarchy.subModuleId = null;
+          $('btn-admin-add-dept').onclick = () => openAddHierarchyModal('department');
+        } else if (activeCrumb.level === 'categories') {
+          LMS_STATE.selectedHierarchy.departmentId = activeCrumb.id;
+          LMS_STATE.selectedHierarchy.categoryId = null;
+          LMS_STATE.selectedHierarchy.domainId = null;
+          LMS_STATE.selectedHierarchy.trackId = null;
+          LMS_STATE.selectedHierarchy.courseId = null;
+          LMS_STATE.selectedHierarchy.moduleId = null;
+          LMS_STATE.selectedHierarchy.subModuleId = null;
+          $('btn-admin-add-cat').onclick = () => openAddHierarchyModal('category');
+        } else if (activeCrumb.level === 'domains') {
+          LMS_STATE.selectedHierarchy.categoryId = activeCrumb.id;
+          LMS_STATE.selectedHierarchy.domainId = null;
+          LMS_STATE.selectedHierarchy.trackId = null;
+          LMS_STATE.selectedHierarchy.courseId = null;
+          LMS_STATE.selectedHierarchy.moduleId = null;
+          LMS_STATE.selectedHierarchy.subModuleId = null;
+          $('btn-admin-add-dom').onclick = () => openAddHierarchyModal('domain');
+        } else if (activeCrumb.level === 'tracks') {
+          LMS_STATE.selectedHierarchy.domainId = activeCrumb.id;
+          LMS_STATE.selectedHierarchy.trackId = null;
+          LMS_STATE.selectedHierarchy.courseId = null;
+          LMS_STATE.selectedHierarchy.moduleId = null;
+          LMS_STATE.selectedHierarchy.subModuleId = null;
+          $('btn-admin-add-track').onclick = () => openAddHierarchyModal('track');
+        } else if (activeCrumb.level === 'courses') {
+          LMS_STATE.selectedHierarchy.trackId = activeCrumb.id;
+          LMS_STATE.selectedHierarchy.courseId = null;
+          LMS_STATE.selectedHierarchy.moduleId = null;
+          LMS_STATE.selectedHierarchy.subModuleId = null;
+          $('btn-admin-add-course').onclick = () => openAddCourseModal();
+        } else if (activeCrumb.level === 'modules') {
+          LMS_STATE.selectedHierarchy.courseId = activeCrumb.id;
+          LMS_STATE.selectedHierarchy.moduleId = null;
+          LMS_STATE.selectedHierarchy.subModuleId = null;
+          $('btn-admin-add-module').onclick = () => {
+            $('module-edit-id').value = '';
+            $('module-name').value = '';
+            $('module-order').value = '1';
+            $('modal-create-module').querySelector('h3').textContent = "Add Course Module";
+            $('modal-create-module').querySelector('button[type="submit"]').textContent = "Create Module";
+            document.getElementById('modal-create-module').style.display = 'flex';
+          };
+        } else if (activeCrumb.level === 'submodules') {
+          LMS_STATE.selectedHierarchy.moduleId = activeCrumb.id;
+          LMS_STATE.selectedHierarchy.subModuleId = null;
+          $('btn-admin-add-submodule').onclick = () => {
+            $('submodule-edit-id').value = '';
+            $('submodule-module-id').value = activeCrumb.id;
+            $('submodule-name').value = '';
+            $('submodule-order').value = '1';
+            $('modal-create-submodule').querySelector('h3').textContent = "Add Sub-Module";
+            $('modal-create-submodule').querySelector('button[type="submit"]').textContent = "Create Submodule";
+            document.getElementById('modal-create-submodule').style.display = 'flex';
+          };
+          $('btn-admin-add-assignment').onclick = () => {
+            $('assignment-edit-id').value = '';
+            $('assignment-module-id').value = activeCrumb.id;
+            $('assignment-title').value = '';
+            $('assignment-desc').value = '';
+            $('assignment-marks').value = '100';
+            $('modal-create-assignment').querySelector('h3').textContent = "Add Assignment";
+            $('modal-create-assignment').querySelector('button[type="submit"]').textContent = "Create Assignment";
+            document.getElementById('modal-create-assignment').style.display = 'flex';
+          };
+        } else if (activeCrumb.level === 'videos') {
+          LMS_STATE.selectedHierarchy.subModuleId = activeCrumb.id;
+          $('btn-admin-add-video').onclick = () => {
+            $('video-edit-id').value = '';
+            $('video-submodule-id').value = activeCrumb.id;
+            $('video-title').value = '';
+            $('video-url').value = '';
+            $('video-duration').value = '';
+            $('modal-create-video').querySelector('h3').textContent = "Add Video Content";
+            $('modal-create-video').querySelector('button[type="submit"]').textContent = "Add Video";
+            document.getElementById('modal-create-video').style.display = 'flex';
+          };
+        }
+
+        updateAdminHierarchyCrumbs();
+        renderAdminHierarchyGrid();
+      });
+    });
+  }
+
+  // Draw grid listing elements based on stack position
+  async function renderAdminHierarchyGrid() {
+    const grid = $('admin-hierarchy-grid');
+    grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding: 20px;"><i class="fa-solid fa-spinner fa-spin"></i> Loading...</div>`;
+
+    const activeCrumb = adminLevelStack[adminLevelStack.length - 1];
+
+    try {
+      if (activeCrumb.level === 'departments') {
+        const depts = await LMS_API.getDepartments();
+        renderAdminNodeCards(depts, 'department');
+      } else if (activeCrumb.level === 'categories') {
+        const cats = await LMS_API.getCategories(activeCrumb.id);
+        renderAdminNodeCards(cats, 'category');
+      } else if (activeCrumb.level === 'domains') {
+        const doms = await LMS_API.getDomains(activeCrumb.id);
+        renderAdminNodeCards(doms, 'domain');
+      } else if (activeCrumb.level === 'tracks') {
+        const tracks = await LMS_API.getTracks(activeCrumb.id);
+        renderAdminNodeCards(tracks, 'track');
+      } else if (activeCrumb.level === 'courses') {
+        const courses = await LMS_API.getCourses(activeCrumb.id);
+        renderAdminNodeCards(courses, 'course');
+      } else if (activeCrumb.level === 'modules') {
+        const modules = await LMS_API.getModules(activeCrumb.id);
+        modules.sort((a, b) => (a.order || 0) - (b.order || 0));
+        renderAdminNodeCards(modules, 'module');
+      } else if (activeCrumb.level === 'submodules') {
+        const submodules = await LMS_API.getSubModules(activeCrumb.id);
+        const assignments = await LMS_API.getAssignments(activeCrumb.id);
+        submodules.forEach(s => s._cardType = 'submodule');
+        assignments.forEach(a => a._cardType = 'assignment');
+        submodules.sort((a, b) => (a.order || 0) - (b.order || 0));
+        const combined = [...submodules, ...assignments];
+        renderAdminNodeCards(combined, 'submodule_or_assignment');
+      } else if (activeCrumb.level === 'videos') {
+        const videos = await LMS_API.getVideos(activeCrumb.id);
+        renderAdminNodeCards(videos, 'video');
+      }
+    } catch (err) {
+      grid.innerHTML = `<div style="grid-column:1/-1; color: var(--color-danger); text-align:center; padding:20px;">Failed to load hierarchy: ${err.message}</div>`;
+    }
+  }
+
+  function renderAdminNodeCards(items, type) {
+    const grid = $('admin-hierarchy-grid');
+    if (items.length === 0) {
+      grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding: 40px; color: var(--text-dimmed);">No items found inside. Create one to begin.</div>`;
+      return;
+    }
+
+    grid.innerHTML = items.map(it => {
+      let cardType = type;
+      let name = it.name || '';
+      let desc = it.description || '';
+      let showMeta = true;
+      let metaText = `Manage contents`;
+      let extraActions = '';
+      
+      // Detailed fields for edit bindings
+      let editAttrs = `data-id="${it._id}" data-type="${type}"`;
+
+      if (type === 'submodule_or_assignment') {
+        cardType = it._cardType; // 'submodule' or 'assignment'
+        if (cardType === 'submodule') {
+          name = it.name;
+          desc = `Order: ${it.order || 1}`;
+          metaText = 'Manage videos';
+          editAttrs += ` data-name="${it.name}" data-order="${it.order || 1}" data-card-type="submodule"`;
+        } else {
+          name = it.title;
+          desc = `${it.description || 'No instructions'}<br><strong>Max Marks: ${it.maxMarks || 100}</strong>`;
+          showMeta = false; // assignment is a leaf node
+          editAttrs += ` data-title="${it.title}" data-desc="${it.description || ''}" data-marks="${it.maxMarks || 100}" data-card-type="assignment"`;
+        }
+      } else if (type === 'module') {
+        cardType = 'module';
+        name = it.name;
+        desc = `Order: ${it.order || 1}`;
+        metaText = 'Manage submodules & assignments';
+        editAttrs += ` data-name="${it.name}" data-order="${it.order || 1}" data-card-type="module"`;
+      } else if (type === 'video') {
+        cardType = 'video';
+        name = it.title;
+        desc = `Duration: ${it.duration || 'N/A'}<br>URL: ${it.videoUrl || ''}`;
+        showMeta = false; // video is a leaf node
+        editAttrs += ` data-title="${it.title}" data-url="${it.videoUrl || ''}" data-dur="${it.duration || ''}" data-card-type="video"`;
+      } else if (type === 'course') {
+        cardType = 'course';
+        name = it.name;
+        desc = it.description || '';
+        metaText = 'Manage modules';
+        editAttrs += ` data-name="${it.name}" data-desc="${it.description || ''}" data-dur="${it.duration || ''}" data-inst="${it.instructor || ''}" data-card-type="course"`;
+        extraActions = `
+          <button class="btn btn-secondary btn-sm btn-node-enrollments" data-id="${it._id}" data-name="${it.name}" title="Enrolled Users" style="padding: 2px 6px; font-size: 11px; color: var(--color-success);">
+            <i class="fa-solid fa-graduation-cap"></i>
+          </button>
+        `;
+      } else {
+        // department, category, domain, track
+        name = it.name;
+        desc = it.description || '';
+        metaText = `Manage ${type === 'department' ? 'categories' : type === 'category' ? 'domains' : type === 'domain' ? 'tracks' : 'courses'}`;
+        editAttrs += ` data-name="${it.name}" data-desc="${it.description || ''}" data-card-type="${type}"`;
+      }
+
+      return `
+        <div class="glass-card node-card admin-node-btn" data-id="${it._id}" data-name="${name}" data-type="${type}" data-card-type="${cardType}" style="position: relative;">
+          <div class="node-actions" style="position: absolute; top: 12px; right: 12px; display: flex; gap: 8px; z-index: 10;">
+            ${extraActions}
+            <button class="btn btn-secondary btn-sm btn-node-edit" ${editAttrs} title="Edit" style="padding: 2px 6px; font-size: 11px;">
+              <i class="fa-solid fa-pen"></i>
+            </button>
+            <button class="btn btn-danger btn-sm btn-node-delete" data-id="${it._id}" data-name="${name}" data-type="${type}" data-card-type="${cardType}" title="Delete" style="padding: 2px 6px; font-size: 11px;">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          </div>
+          <div class="card-type">${cardType}</div>
+          <h3 style="margin-bottom:8px; padding-right: 50px;">${name}</h3>
+          <p style="font-size:13px; color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; text-overflow: ellipsis; margin-bottom:12px;">
+            ${desc}
+          </p>
+          ${showMeta ? `
+          <div class="card-action-meta" style="font-size:11px; text-align:right; color:var(--color-primary); font-weight:600;">
+            ${metaText} <i class="fa-solid fa-arrow-right"></i>
+          </div>
+          ` : ''}
+        </div>
+      `;
+    }).join('');
+
+    // Bind edit buttons
+    grid.querySelectorAll('.btn-node-edit').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = btn.getAttribute('data-id');
+        const cardType = btn.getAttribute('data-card-type');
+
+        if (cardType === 'course') {
+          const name = btn.getAttribute('data-name');
+          const desc = btn.getAttribute('data-desc');
+          const dur = btn.getAttribute('data-dur');
+          const inst = btn.getAttribute('data-inst');
+          $('course-edit-id').value = id;
+          $('course-name').value = name;
+          $('course-desc').value = desc;
+          $('course-duration').value = dur;
+          $('course-instructor').value = inst;
+          $('modal-create-course').querySelector('h3').textContent = "Edit Course Details";
+          $('modal-create-course').querySelector('button[type="submit"]').textContent = "Save Changes";
+          document.getElementById('modal-create-course').style.display = 'flex';
+        } else if (cardType === 'module') {
+          const name = btn.getAttribute('data-name');
+          const order = btn.getAttribute('data-order');
+          $('module-edit-id').value = id;
+          $('module-name').value = name;
+          $('module-order').value = order;
+          $('modal-create-module').querySelector('h3').textContent = "Edit Module Details";
+          $('modal-create-module').querySelector('button[type="submit"]').textContent = "Save Changes";
+          document.getElementById('modal-create-module').style.display = 'flex';
+        } else if (cardType === 'submodule') {
+          const name = btn.getAttribute('data-name');
+          const order = btn.getAttribute('data-order');
+          const activeCrumb = adminLevelStack[adminLevelStack.length - 1];
+          $('submodule-edit-id').value = id;
+          $('submodule-module-id').value = activeCrumb.id; // active moduleId
+          $('submodule-name').value = name;
+          $('submodule-order').value = order;
+          $('modal-create-submodule').querySelector('h3').textContent = "Edit Sub-Module Details";
+          $('modal-create-submodule').querySelector('button[type="submit"]').textContent = "Save Changes";
+          document.getElementById('modal-create-submodule').style.display = 'flex';
+        } else if (cardType === 'assignment') {
+          const title = btn.getAttribute('data-title');
+          const desc = btn.getAttribute('data-desc');
+          const marks = btn.getAttribute('data-marks');
+          const activeCrumb = adminLevelStack[adminLevelStack.length - 1];
+          $('assignment-edit-id').value = id;
+          $('assignment-module-id').value = activeCrumb.id; // active moduleId
+          $('assignment-title').value = title;
+          $('assignment-desc').value = desc;
+          $('assignment-marks').value = marks;
+          $('modal-create-assignment').querySelector('h3').textContent = "Edit Assignment";
+          $('modal-create-assignment').querySelector('button[type="submit"]').textContent = "Save Changes";
+          document.getElementById('modal-create-assignment').style.display = 'flex';
+        } else if (cardType === 'video') {
+          const title = btn.getAttribute('data-title');
+          const url = btn.getAttribute('data-url');
+          const dur = btn.getAttribute('data-dur');
+          const activeCrumb = adminLevelStack[adminLevelStack.length - 1];
+          $('video-edit-id').value = id;
+          $('video-submodule-id').value = activeCrumb.id; // active submoduleId
+          $('video-title').value = title;
+          $('video-url').value = url;
+          $('video-duration').value = dur;
+          $('modal-create-video').querySelector('h3').textContent = "Edit Video Content";
+          $('modal-create-video').querySelector('button[type="submit"]').textContent = "Save Changes";
+          document.getElementById('modal-create-video').style.display = 'flex';
+        } else {
+          // department, category, domain, track
+          const name = btn.getAttribute('data-name');
+          const desc = btn.getAttribute('data-desc');
+          $('hierarchy-edit-id').value = id;
+          $('hierarchy-name').value = name;
+          $('hierarchy-desc').value = desc;
+          openAddHierarchyModal(cardType);
+          $('modal-hierarchy-title').textContent = `Edit ${cardType.charAt(0).toUpperCase() + cardType.slice(1)}`;
+          $('form-admin-create-hierarchy').querySelector('button[type="submit"]').textContent = "Save Changes";
+        }
+      });
+    });
+
+    // Bind delete buttons
+    grid.querySelectorAll('.btn-node-delete').forEach(btn => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const id = btn.getAttribute('data-id');
+        const name = btn.getAttribute('data-name');
+        const cardType = btn.getAttribute('data-card-type');
+
+        if (confirm(`Are you sure you want to delete ${cardType} "${name}"? WARNING: This will cascade delete all child elements!`)) {
+          LMS_STATE.setLoading(true);
+          try {
+            if (cardType === 'department') {
+              await LMS_API.adminDeleteDepartment(id);
+            } else if (cardType === 'category') {
+              await LMS_API.adminDeleteCategory(id);
+            } else if (cardType === 'domain') {
+              await LMS_API.adminDeleteDomain(id);
+            } else if (cardType === 'track') {
+              await LMS_API.adminDeleteTrack(id);
+            } else if (cardType === 'course') {
+              await LMS_API.adminDeleteCourse(id);
+            } else if (cardType === 'module') {
+              await LMS_API.adminDeleteModule(id);
+            } else if (cardType === 'submodule') {
+              await LMS_API.adminDeleteSubModule(id);
+            } else if (cardType === 'assignment') {
+              await LMS_API.adminDeleteAssignment(id);
+            } else if (cardType === 'video') {
+              await LMS_API.adminDeleteVideo(id);
+            }
+            LMS_STATE.showNotification(`${cardType.charAt(0).toUpperCase() + cardType.slice(1)} "${name}" deleted!`, 'success');
+            renderAdminHierarchyGrid();
+          } catch (err) {
+            LMS_STATE.showNotification(err.message, 'danger');
+          } finally {
+            LMS_STATE.setLoading(false);
+          }
+        }
+      });
+    });
+
+    // Bind enrollments button
+    grid.querySelectorAll('.btn-node-enrollments').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const id = btn.getAttribute('data-id');
+        loadCourseEnrollmentsModal(id);
+      });
+    });
+
+    // Click nodes
+    grid.querySelectorAll('.admin-node-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const id = btn.getAttribute('data-id');
+        const name = btn.getAttribute('data-name');
+        const cardType = btn.getAttribute('data-card-type');
+
+        if (cardType === 'assignment' || cardType === 'video') {
+          return; // leaf nodes, no deeper navigation
+        }
+
+        let nextType = 'categories';
+        if (cardType === 'department') {
+          LMS_STATE.selectedHierarchy.departmentId = id;
+          nextType = 'categories';
+          $('btn-admin-add-dept').style.display = 'none';
+          $('btn-admin-add-cat').style.display = 'inline-flex';
+          $('btn-admin-add-cat').onclick = () => openAddHierarchyModal('category');
+        } else if (cardType === 'category') {
+          LMS_STATE.selectedHierarchy.categoryId = id;
+          nextType = 'domains';
+          $('btn-admin-add-cat').style.display = 'none';
+          $('btn-admin-add-dom').style.display = 'inline-flex';
+          $('btn-admin-add-dom').onclick = () => openAddHierarchyModal('domain');
+        } else if (cardType === 'domain') {
+          LMS_STATE.selectedHierarchy.domainId = id;
+          nextType = 'tracks';
+          $('btn-admin-add-dom').style.display = 'none';
+          $('btn-admin-add-track').style.display = 'inline-flex';
+          $('btn-admin-add-track').onclick = () => openAddHierarchyModal('track');
+        } else if (cardType === 'track') {
+          LMS_STATE.selectedHierarchy.trackId = id;
+          nextType = 'courses';
+          $('btn-admin-add-track').style.display = 'none';
+          $('btn-admin-add-course').style.display = 'inline-flex';
+          $('btn-admin-add-course').onclick = () => openAddCourseModal();
+        } else if (cardType === 'course') {
+          LMS_STATE.selectedHierarchy.courseId = id;
+          nextType = 'modules';
+          $('btn-admin-add-course').style.display = 'none';
+          $('btn-admin-add-module').style.display = 'inline-flex';
+        } else if (cardType === 'module') {
+          LMS_STATE.selectedHierarchy.moduleId = id;
+          nextType = 'submodules';
+          $('btn-admin-add-module').style.display = 'none';
+          $('btn-admin-add-submodule').style.display = 'inline-flex';
+          $('btn-admin-add-assignment').style.display = 'inline-flex';
+        } else if (cardType === 'submodule') {
+          LMS_STATE.selectedHierarchy.subModuleId = id;
+          nextType = 'videos';
+          $('btn-admin-add-submodule').style.display = 'none';
+          $('btn-admin-add-assignment').style.display = 'none';
+          $('btn-admin-add-video').style.display = 'inline-flex';
+        }
+
+        adminLevelStack.push({ level: nextType, name, id });
+        updateAdminHierarchyCrumbs();
+        renderAdminHierarchyGrid();
+      });
+    });
+  }
+
+  // --- Admin Course Content Inspector ---
+  async function loadAdminInspector(itemId, type) {
+    const panel = $('admin-hierarchy-inspector');
+    panel.style.display = 'block';
+    panel.innerHTML = `<h3 style="margin-bottom:12px;">Loading inspector...</h3><i class="fa-solid fa-circle-notch fa-spin"></i>`;
+    
+    LMS_STATE.selectedHierarchy.courseId = itemId;
+
+    try {
+      const modules = await LMS_API.getModules(itemId);
+
+      let html = `
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:16px;">
+          <h3 id="inspector-course-name" style="font-size:18px;">Course details</h3>
+          <button class="btn btn-secondary btn-sm" id="btn-inspect-enrollments" data-id="${itemId}"><i class="fa-solid fa-graduation-cap"></i> Enrolled Users</button>
+        </div>
+        <p style="font-size:13px; color:var(--text-muted); margin-bottom:16px;">Create modules, submodules, upload video resources, or set assignments below.</p>
+        
+        <button class="btn btn-accent btn-sm" id="btn-inspect-add-module" style="width:100%; margin-bottom:20px;">
+          <i class="fa-solid fa-folder-plus"></i> Add Course Module
+        </button>
+
+        <div style="display:flex; flex-direction:column; gap:16px; max-height:450px; overflow-y:auto; padding-right:6px;" id="inspector-syllabus-tree">
+      `;
+
+      if (modules.length === 0) {
+        html += `<p style="text-align:center; font-size:13px; color:var(--text-dimmed); padding:20px;">No modules loaded. Click Add Module to begin.</p>`;
+      } else {
+        // Sort modules
+        modules.sort((a,b) => (a.order || 0) - (b.order || 0));
+
+        for (let i = 0; i < modules.length; i++) {
+          const m = modules[i];
+          html += `
+            <div style="border:1px solid var(--glass-border); border-radius: var(--radius-sm); padding:10px; background: rgba(0,0,0,0.1);">
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; border-bottom:1px solid var(--glass-border); padding-bottom:6px;">
+                <strong style="font-size:13px; color: var(--color-primary);">${m.name} (Sort: ${m.order})</strong>
+                <div style="display:flex; gap:6px; align-items:center;">
+                  <button class="btn btn-secondary btn-sm btn-insp-edit-mod" data-mod-id="${m._id}" data-mod-name="${m.name}" data-mod-order="${m.order}" title="Edit Module" style="padding:2px 6px; font-size:11px; color:var(--text-muted);"><i class="fa-solid fa-pen"></i></button>
+                  <button class="btn btn-danger btn-sm btn-insp-delete-mod" data-mod-id="${m._id}" data-mod-name="${m.name}" title="Delete Module" style="padding:2px 6px; font-size:11px;"><i class="fa-solid fa-trash"></i></button>
+                  <button class="btn btn-secondary btn-sm btn-insp-add-sub" data-mod-id="${m._id}" title="Add Submodule" style="padding:2px 6px; font-size:11px;"><i class="fa-solid fa-plus"></i> Sub</button>
+                  <button class="btn btn-secondary btn-sm btn-insp-add-asg" data-mod-id="${m._id}" title="Add Assignment" style="padding:2px 6px; font-size:11px;"><i class="fa-solid fa-file-signature"></i> Asg</button>
+                </div>
+              </div>
+              <div class="submodules-container" style="display:flex; flex-direction:column; gap:6px;" id="insp-subs-for-${m._id}">
+                <div style="font-size:11px; color:var(--text-dimmed); padding:4px;"><i class="fa-solid fa-spinner fa-spin"></i> Fetching details...</div>
+              </div>
+              <div class="assignments-container" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;" id="insp-asgs-for-${m._id}"></div>
+            </div>
+          `;
+        }
+      }
+
+      html += `</div>`;
+      panel.innerHTML = html;
+
+      // Bind add course module button
+      $('btn-inspect-add-module').addEventListener('click', () => {
+        $('module-edit-id').value = '';
+        $('module-name').value = '';
+        $('module-order').value = '1';
+        $('modal-create-module').querySelector('h3').textContent = "Add Course Module";
+        $('modal-create-module').querySelector('button[type="submit"]').textContent = "Create Module";
+        document.getElementById('modal-create-module').style.display = 'flex';
+      });
+
+      // Bind view enrollments button
+      $('btn-inspect-enrollments').addEventListener('click', () => {
+        loadCourseEnrollmentsModal(itemId);
+      });
+
+      // Dynamically fetch submodules & items asynchronously inside inspector
+      modules.forEach(async (m) => {
+        const subDiv = $(`insp-subs-for-${m._id}`);
+        const asgDiv = $(`insp-asgs-for-${m._id}`);
+        if (!subDiv) return;
+
+        try {
+          const submodules = await LMS_API.getSubModules(m._id);
+          submodules.sort((a,b) => (a.order || 0) - (b.order || 0));
+
+          if (submodules.length === 0) {
+            subDiv.innerHTML = `<div style="font-size:11px; color:var(--text-dimmed); padding:4px;">No sub-modules found.</div>`;
+          } else {
+            subDiv.innerHTML = '';
+            for (let j = 0; j < submodules.length; j++) {
+              const sm = submodules[j];
+              
+              const smEl = document.createElement('div');
+              smEl.style.cssText = 'background: rgba(255,255,255,0.02); padding: 6px 10px; border-radius:4px; border:1px solid var(--glass-border);';
+              smEl.innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:center; font-size:12px;">
+                  <span>${sm.name}</span>
+                  <div style="display:flex; gap:6px;">
+                    <button class="btn btn-secondary btn-sm btn-insp-edit-sub" data-submod-id="${sm._id}" data-submod-name="${sm.name}" data-submod-order="${sm.order}" data-mod-id="${m._id}" title="Edit Submodule" style="padding:2px 6px; font-size:10px; color:var(--text-muted);"><i class="fa-solid fa-pen"></i></button>
+                    <button class="btn btn-danger btn-sm btn-insp-delete-sub" data-submod-id="${sm._id}" data-submod-name="${sm.name}" title="Delete Submodule" style="padding:2px 6px; font-size:10px;"><i class="fa-solid fa-trash"></i></button>
+                    <button class="btn btn-secondary btn-sm btn-insp-add-video" data-submod-id="${sm._id}" style="padding:2px 6px; font-size:10px;"><i class="fa-solid fa-video"></i> Video</button>
+                  </div>
+                </div>
+                <div id="insp-videos-for-${sm._id}" style="margin-top:4px; display:flex; flex-direction:column; gap:4px; padding-left:10px;"></div>
+              `;
+              subDiv.appendChild(smEl);
+
+              // Asynchronously fetch videos for this submodule
+              const vidsDiv = $(`insp-videos-for-${sm._id}`);
+              try {
+                const videos = await LMS_API.getVideos(sm._id);
+                if (videos.length > 0) {
+                  vidsDiv.innerHTML = videos.map(vid => `
+                    <div style="font-size:11px; color:var(--text-muted); display:flex; justify-content:space-between; align-items:center;">
+                      <span><i class="fa-solid fa-play" style="font-size:8px; color:var(--color-success);"></i> ${vid.title}</span>
+                      <div style="display:flex; gap:6px; align-items:center;">
+                        <span style="margin-right:4px;">${vid.duration || ''}</span>
+                        <button class="btn btn-secondary btn-sm btn-insp-edit-video" data-video-id="${vid._id}" data-submod-id="${sm._id}" data-video-title="${vid.title}" data-video-url="${vid.videoUrl}" data-video-dur="${vid.duration || ''}" style="padding:1px 4px; font-size:9px;" title="Edit Video"><i class="fa-solid fa-pen"></i></button>
+                        <button class="btn btn-danger btn-sm btn-insp-delete-video" data-video-id="${vid._id}" data-video-title="${vid.title}" style="padding:1px 4px; font-size:9px;" title="Delete Video"><i class="fa-solid fa-trash"></i></button>
+                      </div>
+                    </div>
+                  `).join('');
+                }
+              } catch(e) {}
+            }
+          }
+        } catch(err) {
+          subDiv.innerHTML = `<div style="font-size:11px; color:var(--color-danger); padding:4px;">Failed loading items.</div>`;
+        }
+
+        // Fetch and display assignments
+        try {
+          const assignments = await LMS_API.getAssignments(m._id);
+          if (assignments && assignments.length > 0) {
+            asgDiv.innerHTML = assignments.map(asg => `
+              <div style="background: rgba(255,255,255,0.02); padding: 6px 10px; border-radius:4px; border:1px solid var(--glass-border); display:flex; justify-content:space-between; align-items:center; font-size:11px; margin-top:4px;">
+                <span><i class="fa-solid fa-file-signature" style="color:var(--color-primary); margin-right:4px;"></i> ${asg.title} (${asg.maxMarks} Marks)</span>
+                <div style="display:flex; gap:6px;">
+                  <button class="btn btn-secondary btn-sm btn-insp-edit-asg" data-asg-id="${asg._id}" data-mod-id="${m._id}" data-asg-title="${asg.title}" data-asg-desc="${asg.description || ''}" data-asg-marks="${asg.maxMarks}" style="padding:1px 4px; font-size:9px;" title="Edit Assignment"><i class="fa-solid fa-pen"></i></button>
+                  <button class="btn btn-danger btn-sm btn-insp-delete-asg" data-asg-id="${asg._id}" data-asg-title="${asg.title}" style="padding:1px 4px; font-size:9px;" title="Delete Assignment"><i class="fa-solid fa-trash"></i></button>
+                </div>
+              </div>
+            `).join('');
+          } else {
+            asgDiv.innerHTML = '';
+          }
+        } catch(e) {
+          asgDiv.innerHTML = `<div style="font-size:11px; color:var(--color-danger); padding:4px;">Failed loading assignments.</div>`;
+        }
+      });
+
+      // Bind click events on panel using delegation (very clean & prevents leaks)
+      const newPanelHandler = async (e) => {
+        // 1. Add Submodule
+        let btn = e.target.closest('.btn-insp-add-sub');
+        if (btn) {
+          e.stopPropagation();
+          const modId = btn.getAttribute('data-mod-id');
+          $('submodule-edit-id').value = '';
+          $('submodule-module-id').value = modId;
+          $('submodule-name').value = '';
+          $('submodule-order').value = '1';
+          $('modal-create-submodule').querySelector('h3').textContent = "Add Sub-Module";
+          $('modal-create-submodule').querySelector('button[type="submit"]').textContent = "Create Submodule";
+          document.getElementById('modal-create-submodule').style.display = 'flex';
+          return;
+        }
+
+        // 2. Add Assignment
+        btn = e.target.closest('.btn-insp-add-asg');
+        if (btn) {
+          e.stopPropagation();
+          const modId = btn.getAttribute('data-mod-id');
+          $('assignment-edit-id').value = '';
+          $('assignment-module-id').value = modId;
+          $('assignment-title').value = '';
+          $('assignment-desc').value = '';
+          $('assignment-marks').value = '100';
+          $('modal-create-assignment').querySelector('h3').textContent = "Add Assignment";
+          $('modal-create-assignment').querySelector('button[type="submit"]').textContent = "Create Assignment";
+          document.getElementById('modal-create-assignment').style.display = 'flex';
+          return;
+        }
+
+        // 3. Add Video
+        btn = e.target.closest('.btn-insp-add-video');
+        if (btn) {
+          e.stopPropagation();
+          const submodId = btn.getAttribute('data-submod-id');
+          $('video-edit-id').value = '';
+          $('video-submodule-id').value = submodId;
+          $('video-title').value = '';
+          $('video-url').value = '';
+          $('video-duration').value = '';
+          $('modal-create-video').querySelector('h3').textContent = "Add Video Content";
+          $('modal-create-video').querySelector('button[type="submit"]').textContent = "Add Video";
+          document.getElementById('modal-create-video').style.display = 'flex';
+          return;
+        }
+
+        // 4. Edit Module
+        btn = e.target.closest('.btn-insp-edit-mod');
+        if (btn) {
+          e.stopPropagation();
+          const modId = btn.getAttribute('data-mod-id');
+          const name = btn.getAttribute('data-mod-name');
+          const order = btn.getAttribute('data-mod-order');
+          $('module-edit-id').value = modId;
+          $('module-name').value = name;
+          $('module-order').value = order;
+          $('modal-create-module').querySelector('h3').textContent = "Edit Module Details";
+          $('modal-create-module').querySelector('button[type="submit"]').textContent = "Save Changes";
+          document.getElementById('modal-create-module').style.display = 'flex';
+          return;
+        }
+
+        // 5. Delete Module
+        btn = e.target.closest('.btn-insp-delete-mod');
+        if (btn) {
+          e.stopPropagation();
+          const modId = btn.getAttribute('data-mod-id');
+          const name = btn.getAttribute('data-mod-name');
+          if (confirm(`Are you sure you want to delete module "${name}"? WARNING: This will cascade delete all submodules, videos, and assignments!`)) {
+            LMS_STATE.setLoading(true);
+            try {
+              await LMS_API.adminDeleteModule(modId);
+              LMS_STATE.showNotification(`Module "${name}" deleted!`, 'success');
+              loadAdminInspector(LMS_STATE.selectedHierarchy.courseId, 'course');
+            } catch(err) {
+              LMS_STATE.showNotification(err.message, 'danger');
+            } finally {
+              LMS_STATE.setLoading(false);
+            }
+          }
+          return;
+        }
+
+        // 6. Edit Submodule
+        btn = e.target.closest('.btn-insp-edit-sub');
+        if (btn) {
+          e.stopPropagation();
+          const subId = btn.getAttribute('data-submod-id');
+          const modId = btn.getAttribute('data-mod-id');
+          const name = btn.getAttribute('data-submod-name');
+          const order = btn.getAttribute('data-submod-order');
+          $('submodule-edit-id').value = subId;
+          $('submodule-module-id').value = modId;
+          $('submodule-name').value = name;
+          $('submodule-order').value = order;
+          $('modal-create-submodule').querySelector('h3').textContent = "Edit Sub-Module Details";
+          $('modal-create-submodule').querySelector('button[type="submit"]').textContent = "Save Changes";
+          document.getElementById('modal-create-submodule').style.display = 'flex';
+          return;
+        }
+
+        // 7. Delete Submodule
+        btn = e.target.closest('.btn-insp-delete-sub');
+        if (btn) {
+          e.stopPropagation();
+          const subId = btn.getAttribute('data-submod-id');
+          const name = btn.getAttribute('data-submod-name');
+          if (confirm(`Are you sure you want to delete submodule "${name}"? WARNING: This will cascade delete all video content!`)) {
+            LMS_STATE.setLoading(true);
+            try {
+              await LMS_API.adminDeleteSubModule(subId);
+              LMS_STATE.showNotification(`Submodule "${name}" deleted!`, 'success');
+              loadAdminInspector(LMS_STATE.selectedHierarchy.courseId, 'course');
+            } catch(err) {
+              LMS_STATE.showNotification(err.message, 'danger');
+            } finally {
+              LMS_STATE.setLoading(false);
+            }
+          }
+          return;
+        }
+
+        // 8. Edit Video
+        btn = e.target.closest('.btn-insp-edit-video');
+        if (btn) {
+          e.stopPropagation();
+          const vidId = btn.getAttribute('data-video-id');
+          const subId = btn.getAttribute('data-submod-id');
+          const title = btn.getAttribute('data-video-title');
+          const url = btn.getAttribute('data-video-url');
+          const dur = btn.getAttribute('data-video-dur');
+          $('video-edit-id').value = vidId;
+          $('video-submodule-id').value = subId;
+          $('video-title').value = title;
+          $('video-url').value = url;
+          $('video-duration').value = dur;
+          $('modal-create-video').querySelector('h3').textContent = "Edit Video Content";
+          $('modal-create-video').querySelector('button[type="submit"]').textContent = "Save Changes";
+          document.getElementById('modal-create-video').style.display = 'flex';
+          return;
+        }
+
+        // 9. Delete Video
+        btn = e.target.closest('.btn-insp-delete-video');
+        if (btn) {
+          e.stopPropagation();
+          const vidId = btn.getAttribute('data-video-id');
+          const title = btn.getAttribute('data-video-title');
+          if (confirm(`Are you sure you want to delete video "${title}"?`)) {
+            LMS_STATE.setLoading(true);
+            try {
+              await LMS_API.adminDeleteVideo(vidId);
+              LMS_STATE.showNotification(`Video "${title}" deleted!`, 'success');
+              loadAdminInspector(LMS_STATE.selectedHierarchy.courseId, 'course');
+            } catch(err) {
+              LMS_STATE.showNotification(err.message, 'danger');
+            } finally {
+              LMS_STATE.setLoading(false);
+            }
+          }
+          return;
+        }
+
+        // 10. Edit Assignment
+        btn = e.target.closest('.btn-insp-edit-asg');
+        if (btn) {
+          e.stopPropagation();
+          const asgId = btn.getAttribute('data-asg-id');
+          const modId = btn.getAttribute('data-mod-id');
+          const title = btn.getAttribute('data-asg-title');
+          const desc = btn.getAttribute('data-asg-desc');
+          const marks = btn.getAttribute('data-asg-marks');
+          $('assignment-edit-id').value = asgId;
+          $('assignment-module-id').value = modId;
+          $('assignment-title').value = title;
+          $('assignment-desc').value = desc;
+          $('assignment-marks').value = marks;
+          $('modal-create-assignment').querySelector('h3').textContent = "Edit Assignment";
+          $('modal-create-assignment').querySelector('button[type="submit"]').textContent = "Save Changes";
+          document.getElementById('modal-create-assignment').style.display = 'flex';
+          return;
+        }
+
+        // 11. Delete Assignment
+        btn = e.target.closest('.btn-insp-delete-asg');
+        if (btn) {
+          e.stopPropagation();
+          const asgId = btn.getAttribute('data-asg-id');
+          const title = btn.getAttribute('data-asg-title');
+          if (confirm(`Are you sure you want to delete assignment "${title}"?`)) {
+            LMS_STATE.setLoading(true);
+            try {
+              await LMS_API.adminDeleteAssignment(asgId);
+              LMS_STATE.showNotification(`Assignment "${title}" deleted!`, 'success');
+              loadAdminInspector(LMS_STATE.selectedHierarchy.courseId, 'course');
+            } catch(err) {
+              LMS_STATE.showNotification(err.message, 'danger');
+            } finally {
+              LMS_STATE.setLoading(false);
+            }
+          }
+          return;
+        }
+      };
+
+      // Remove existing listener if any to avoid stacking
+      if (panel._panelHandler) {
+        panel.removeEventListener('click', panel._panelHandler);
+      }
+      panel.addEventListener('click', newPanelHandler);
+      panel._panelHandler = newPanelHandler;
+
+    } catch (err) {
+      panel.innerHTML = `<p style="color:var(--color-danger);">Failed to load inspector: ${err.message}</p>`;
+    }
+  }
+
+  // --- Show Enrolled Users Modal (Admin Only) ---
+  async function loadCourseEnrollmentsModal(courseId) {
+    const listWrapper = $('course-enrollments-table-wrapper');
+    listWrapper.innerHTML = `<p style="padding:20px; text-align:center;"><i class="fa-solid fa-spinner fa-spin"></i> Loading enrollments...</p>`;
+    $('modal-course-enrollments').style.display = 'flex';
+
+    try {
+      const enrollments = await LMS_API.adminGetCourseEnrollments(courseId);
+      if (enrollments.length === 0) {
+        listWrapper.innerHTML = `<p style="padding:20px; text-align:center; color:var(--text-dimmed);">No students are currently enrolled in this course.</p>`;
+      } else {
+        let html = `
+          <table class="lms-table">
+            <thead>
+              <tr>
+                <th>Student Email</th>
+                <th>Status</th>
+                <th>Progress</th>
+              </tr>
+            </thead>
+            <tbody>
+        `;
+
+        enrollments.forEach(en => {
+          const userObj = en.userId || {};
+          const isComplete = en.progress === 100;
+          html += `
+            <tr>
+              <td style="font-weight:600;">${userObj.email || 'N/A'}</td>
+              <td><span class="badge badge-${isComplete ? 'success' : 'primary'}">${isComplete ? 'Completed' : 'Active'}</span></td>
+              <td>
+                <div class="progress-section" style="margin:0; width:140px;">
+                  <div class="progress-track"><div class="progress-bar" style="width: ${en.progress}%"></div></div>
+                  <span class="progress-percentage">${en.progress}%</span>
+                </div>
+              </td>
+            </tr>
+          `;
+        });
+        html += `</tbody></table>`;
+        listWrapper.innerHTML = html;
+      }
+    } catch(err) {
+      listWrapper.innerHTML = `<p style="color:var(--color-danger); padding:20px; text-align:center;">Failed to fetch enrollments: ${err.message}</p>`;
+    }
+  }
+
+  // Modals Open Helpers
+  function openAddHierarchyModal(type) {
+    $('hierarchy-edit-id').value = '';
+    $('hierarchy-name').value = '';
+    $('hierarchy-desc').value = '';
+    $('form-admin-create-hierarchy').querySelector('button[type="submit"]').textContent = "Create Element";
+
+    $('hierarchy-target-type').value = type;
+    
+    let labelText = "Department Name";
+    let titleText = "Add Department";
+    if (type === 'category') { titleText = "Add Category"; labelText = "Category Name"; }
+    else if (type === 'domain') { titleText = "Add Domain"; labelText = "Domain Name"; }
+    else if (type === 'track') { titleText = "Add Track"; labelText = "Track Name"; }
+
+    $('modal-hierarchy-title').textContent = titleText;
+    $('hierarchy-name-label').textContent = labelText;
+    $('hierarchy-name').placeholder = `e.g. Intro to ${type}`;
+    $('hierarchy-desc').placeholder = `Write a short description of this ${type}...`;
+    
+    document.getElementById('modal-create-hierarchy').style.display = 'flex';
+  }
+
+  function openAddCourseModal() {
+    $('course-edit-id').value = '';
+    $('course-name').value = '';
+    $('course-desc').value = '';
+    $('course-duration').value = '';
+    $('course-instructor').value = '';
+    $('modal-create-course').querySelector('h3').textContent = "Create New Course";
+    $('modal-create-course').querySelector('button[type="submit"]').textContent = "Create Course";
+    document.getElementById('modal-create-course').style.display = 'flex';
+  }
+
+  function openAddEventModal() {
+    $('edit-event-id').value = '';
+    $('event-title').value = '';
+    $('event-desc').value = '';
+    $('event-date').value = '';
+    $('event-location').value = '';
+    $('modal-event-title').textContent = "Schedule New Event";
+    $('form-admin-create-event').querySelector('button[type="submit"]').textContent = "Schedule Event";
+    document.getElementById('modal-create-event').style.display = 'flex';
+  }
+
+  // --- Load Admin Events Portal ---
+  async function loadAdminEvents() {
+    const listWrapper = $('admin-events-list-wrapper');
+    const regsWrapper = $('admin-events-regs-wrapper');
+    
+    listWrapper.innerHTML = `<p style="padding:20px; text-align:center; color:var(--text-dimmed);">Loading scheduled events...</p>`;
+    if (regsWrapper) {
+      regsWrapper.innerHTML = `<p style="padding:20px; text-align:center; color:var(--text-dimmed);">Loading attendee registrations...</p>`;
+    }
+
+    try {
+      const events = await LMS_API.userGetEvents();
+      if (events.length === 0) {
+        listWrapper.innerHTML = `<p style="padding:20px; text-align:center; color:var(--text-dimmed);">No scheduled events found.</p>`;
+      } else {
+        let html = `
+          <table class="lms-table">
+            <thead>
+              <tr>
+                <th>Event Title</th>
+                <th>Description</th>
+                <th>Scheduled Date</th>
+                <th>Location</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+        `;
+
+        events.forEach(ev => {
+          const date = ev.date ? ev.date.split('T')[0] : 'N/A';
+          html += `
+            <tr>
+              <td style="font-weight:600; color:var(--text-main);">${ev.title}</td>
+              <td style="max-width:260px; font-size:13px; color:var(--text-muted); text-overflow:ellipsis; overflow:hidden; white-space:nowrap;">${ev.description}</td>
+              <td>${date}</td>
+              <td><span class="badge badge-primary">${ev.location}</span></td>
+              <td>
+                <div style="display:flex; gap:8px;">
+                  <button class="btn btn-secondary btn-sm btn-edit-event" data-id="${ev._id}" data-title="${ev.title}" data-desc="${ev.description}" data-date="${date}" data-loc="${ev.location}"><i class="fa-solid fa-pen"></i></button>
+                  <button class="btn btn-danger btn-sm btn-delete-event" data-id="${ev._id}"><i class="fa-solid fa-trash"></i></button>
+                </div>
+              </td>
+            </tr>
+          `;
+        });
+        html += `</tbody></table>`;
+        listWrapper.innerHTML = html;
+
+        // Bind Edit buttons
+        listWrapper.querySelectorAll('.btn-edit-event').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const id = btn.getAttribute('data-id');
+            const title = btn.getAttribute('data-title');
+            const desc = btn.getAttribute('data-desc');
+            const date = btn.getAttribute('data-date');
+            const loc = btn.getAttribute('data-loc');
+
+            $('modal-event-title').textContent = "Edit Event Details";
+            $('form-admin-create-event').querySelector('button[type="submit"]').textContent = "Save Changes";
+            $('edit-event-id').value = id;
+            $('event-title').value = title;
+            $('event-desc').value = desc;
+            $('event-date').value = date;
+            $('event-location').value = loc;
+
+            $('modal-create-event').style.display = 'flex';
+          });
+        });
+
+        // Bind Delete buttons
+        listWrapper.querySelectorAll('.btn-delete-event').forEach(btn => {
+          btn.addEventListener('click', async () => {
+            const id = btn.getAttribute('data-id');
+            if (confirm("Are you sure you want to delete this event? This action is irreversible.")) {
+              LMS_STATE.setLoading(true);
+              try {
+                await LMS_API.adminDeleteEvent(id);
+                LMS_STATE.showNotification('Event deleted successfully.', 'success');
+                loadAdminEvents();
+              } catch(err) {
+                LMS_STATE.showNotification('Failed to delete event: ' + err.message, 'danger');
+              } finally {
+                LMS_STATE.setLoading(false);
+              }
+            }
+          });
+        });
+      }
+
+      // Fetch and Render registrations
+      if (regsWrapper) {
+        try {
+          const regs = await LMS_API.adminGetEventRegistrations();
+          if (regs.length === 0) {
+            regsWrapper.innerHTML = `<p style="padding:20px; text-align:center; color:var(--text-dimmed);">No attendee registrations found.</p>`;
+          } else {
+            let html = `
+              <table class="lms-table">
+                <thead>
+                  <tr>
+                    <th>Attendee Email</th>
+                    <th>Event Name</th>
+                    <th>Registration Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+            `;
+            regs.forEach(r => {
+              const userObj = r.userId || {};
+              const eventObj = r.eventId || {};
+              const date = r.createdAt ? r.createdAt.split('T')[0] : 'N/A';
+              html += `
+                <tr>
+                  <td style="font-weight:600; color:var(--text-main);">${userObj.email || 'N/A'}</td>
+                  <td>${eventObj.title || 'N/A'}</td>
+                  <td>${date}</td>
+                </tr>
+              `;
+            });
+            html += `</tbody></table>`;
+            regsWrapper.innerHTML = html;
+          }
+        } catch(err) {
+          regsWrapper.innerHTML = `<p style="color:var(--color-danger); text-align:center; padding:20px;">Failed to load registrations: ${err.message}</p>`;
+        }
+      }
+
+    } catch(err) {
+      listWrapper.innerHTML = `<p style="color:var(--color-danger); text-align:center; padding:20px;">Failed to load events: ${err.message}</p>`;
+    }
+  }
+
+  // --- Run Initialization ---
+  init();
+});

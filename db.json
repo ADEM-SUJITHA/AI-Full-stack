@@ -1,0 +1,246 @@
+{
+  "users": [
+    {
+      "_id": "admin-id",
+      "name": "System Admin",
+      "email": "admin@lms.com",
+      "password": "adminpassword123",
+      "role": "admin",
+      "isVerified": true,
+      "isFirstLogin": false,
+      "createdAt": "2026-06-09T14:05:59.427Z"
+    },
+    {
+      "_id": "user-id",
+      "name": "John Doe",
+      "email": "user@lms.com",
+      "password": "userpassword123",
+      "role": "user",
+      "isVerified": true,
+      "isFirstLogin": false,
+      "createdAt": "2026-06-09T14:05:59.428Z"
+    },
+    {
+      "_id": "br5n82i",
+      "name": "John Doe 329",
+      "email": "john_329@example.com",
+      "password": "temp_576823",
+      "role": "user",
+      "isVerified": false,
+      "isFirstLogin": true,
+      "createdBy": "admin-id",
+      "verificationToken": "zw9dh0wyr7ks2i1mluie8s",
+      "verificationTokenExpire": "2026-06-10T14:15:40.713Z",
+      "createdAt": "2026-06-09T14:15:40.713Z",
+      "updatedAt": "2026-06-09T14:15:40.713Z"
+    },
+    {
+      "_id": "io16q22",
+      "name": "swetha",
+      "email": "ashamainaswetha17@gmail.com",
+      "password": "swetha",
+      "role": "user",
+      "isVerified": true,
+      "isFirstLogin": false,
+      "createdBy": "admin-id",
+      "createdAt": "2026-06-09T14:21:46.268Z",
+      "updatedAt": "2026-06-09T14:28:12.194Z"
+    }
+  ],
+  "departments": [
+    {
+      "_id": "dept-eng",
+      "name": "Engineering",
+      "description": "Software development and engineering catalog."
+    },
+    {
+      "_id": "dept-des",
+      "name": "Design",
+      "description": "UI/UX and creative design courses."
+    },
+    {
+      "_id": "dept-nj8vhp3",
+      "name": "Technical",
+      "description": "Engineered for deep for technical mastery."
+    }
+  ],
+  "categories": [
+    {
+      "_id": "cat-fe",
+      "departmentId": "dept-eng",
+      "name": "Frontend Development",
+      "description": "Web building technologies."
+    },
+    {
+      "_id": "cat-ui",
+      "departmentId": "dept-des",
+      "name": "UI/UX Design",
+      "description": "User interfaces and research."
+    },
+    {
+      "_id": "cat-kwo0m2q",
+      "departmentId": "dept-nj8vhp3",
+      "name": "Full stack development",
+      "description": "Complete mastery of the modern web development."
+    }
+  ],
+  "domains": [
+    {
+      "_id": "dom-js",
+      "categoryId": "cat-fe",
+      "name": "JavaScript Ecosystem",
+      "description": "Modern JS core and frameworks."
+    },
+    {
+      "_id": "dom-fig",
+      "categoryId": "cat-ui",
+      "name": "Figma Mastery",
+      "description": "Digital design tool workflows."
+    }
+  ],
+  "tracks": [
+    {
+      "_id": "track-react",
+      "domainId": "dom-js",
+      "name": "React Framework",
+      "description": "Build scalable SPAs with React."
+    },
+    {
+      "_id": "track-layouts",
+      "domainId": "dom-fig",
+      "name": "Advanced Figma",
+      "description": "Components, variables, and layouts."
+    }
+  ],
+  "courses": [
+    {
+      "_id": "course-react-101",
+      "trackId": "track-react",
+      "name": "Introduction to React.jsx",
+      "description": "Master props, state, hooks, and component hierarchy.",
+      "duration": "10 hours",
+      "instructor": "Sarah Connor",
+      "status": "Active"
+    },
+    {
+      "_id": "course-figma-autolayout",
+      "trackId": "track-layouts",
+      "name": "Figma Auto-Layout Essentials",
+      "description": "Create fully responsive cards, menus, and landing pages.",
+      "duration": "6 hours",
+      "instructor": "Alex Mercer",
+      "status": "Active"
+    }
+  ],
+  "modules": [
+    {
+      "_id": "mod-r1",
+      "courseId": "course-react-101",
+      "name": "Module 1: React Fundamentals",
+      "order": 1
+    },
+    {
+      "_id": "mod-f1",
+      "courseId": "course-figma-autolayout",
+      "name": "Module 1: Auto-Layout Core",
+      "order": 1
+    }
+  ],
+  "submodules": [
+    {
+      "_id": "sub-r11",
+      "moduleId": "mod-r1",
+      "name": "1.1 Welcome & JSX Syntax",
+      "order": 1
+    },
+    {
+      "_id": "sub-r12",
+      "moduleId": "mod-r1",
+      "name": "1.2 Props & Dynamic Rendering",
+      "order": 2
+    },
+    {
+      "_id": "sub-f11",
+      "moduleId": "mod-f1",
+      "name": "1.1 Constraints vs Auto-Layout",
+      "order": 1
+    }
+  ],
+  "videos": [
+    {
+      "_id": "vid-r11",
+      "subModuleId": "sub-r11",
+      "title": "React Intro Video Tutorial",
+      "videoUrl": "https://www.youtube.com/embed/dQw4w9WgXcQ",
+      "duration": "12 mins"
+    },
+    {
+      "_id": "vid-r12",
+      "subModuleId": "sub-r12",
+      "title": "Props and State Deep Dive",
+      "videoUrl": "https://www.youtube.com/embed/dQw4w9WgXcQ",
+      "duration": "18 mins"
+    },
+    {
+      "_id": "vid-f11",
+      "subModuleId": "sub-f11",
+      "title": "Mastering Figma Layout Constraints",
+      "videoUrl": "https://www.youtube.com/embed/dQw4w9WgXcQ",
+      "duration": "15 mins"
+    }
+  ],
+  "assignments": [
+    {
+      "_id": "assign-r1",
+      "moduleId": "mod-r1",
+      "title": "React Component Coding Challenge",
+      "description": "Build a responsive profile card component with props.",
+      "maxMarks": 100
+    }
+  ],
+  "enrollments": [
+    {
+      "_id": "enroll-rjh0ujn",
+      "userId": "io16q22",
+      "courseId": "course-react-101",
+      "courseName": "Introduction to React.jsx",
+      "progress": 0,
+      "completedSubModules": [],
+      "createdAt": "2026-06-09T14:28:46.947Z"
+    },
+    {
+      "_id": "enroll-00s4kyz",
+      "userId": "io16q22",
+      "courseId": "course-figma-autolayout",
+      "courseName": "Figma Auto-Layout Essentials",
+      "progress": 0,
+      "completedSubModules": [],
+      "createdAt": "2026-06-10T05:41:39.097Z"
+    }
+  ],
+  "certificates": [],
+  "events": [
+    {
+      "_id": "event-js-summit",
+      "title": "JavaScript Summit 2026",
+      "description": "A virtual conference highlighting ESNext, framework trends, and web assembly.",
+      "date": "2026-07-15",
+      "location": "Online (GatherTown)"
+    },
+    {
+      "_id": "event-figma-workshop",
+      "title": "Figma Design System Hands-on",
+      "description": "A workshop on component variables, library publishing, and styles.",
+      "date": "2026-08-20",
+      "location": "Design Room 4B"
+    }
+  ],
+  "registrations": [
+    {
+      "_id": "reg-wi31p40",
+      "userId": "io16q22",
+      "eventId": "event-js-summit",
+      "createdAt": "2026-06-10T10:05:16.793Z"
+    }
+  ]
+}
